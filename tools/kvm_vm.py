@@ -45,7 +45,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("sync", help="copy this checkout to /lab inside the VM")
 
     ssh = sub.add_parser("ssh", help="run a guest command, or open a login shell")
-    ssh.add_argument("command", nargs=argparse.REMAINDER)
+    ssh.add_argument("remote_command", nargs=argparse.REMAINDER)
     return parser
 
 
@@ -74,7 +74,7 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "sync":
             backend.sync_repo()
         elif args.command == "ssh":
-            command = list(args.command)
+            command = list(args.remote_command)
             if command and command[0] == "--":
                 command = command[1:]
             if command:
