@@ -1,6 +1,6 @@
 # Linux on OpenShift Virtualization (KubeVirt)
 
-`linux-kubevirt` makes K8s Learning Labs run natively on Linux against a real
+`linux-desktop` (built on the earlier `linux-kubevirt` branch) makes K8s Learning Labs run natively on Linux against a real
 OpenShift cluster. The workstation no longer hosts a VM: the **FastAPI Web UI
 runs as an OpenShift Deployment behind a Route**, and the **lab VM is a KubeVirt
 `VirtualMachine`** created from an OpenShift **Template**.
@@ -40,7 +40,7 @@ runs as an OpenShift Deployment behind a Route**, and the **lab VM is a KubeVirt
 
 ```bash
 git clone https://github.com/calvarado2004/k8s-learning-labs.git
-cd k8s-learning-labs && git checkout linux-kubevirt
+cd k8s-learning-labs && git checkout linux-desktop
 ./deploy/openshift/deploy.sh          # apply manifests + build the image with the BuildConfig
 ./lab.sh up                           # create the VM and provision the CKAD lab
 ./lab.sh url                          # https://k8s-learning-lab-<ns>.apps.<domain>
@@ -52,8 +52,11 @@ objects, the `k8s-learning-lab-state` PVC, the Binary BuildConfig and image,
 the Deployment/Service and the two Routes, and it applies the OpenShift
 Template `k8s-learning-lab-vm`.
 
-On Linux `lab.sh` selects the `openshift` platform automatically; on macOS it
-selects `lima`. Force one with `K8S_LAB_PLATFORM=openshift|lima`.
+On Linux `lab.sh` selects the `openshift` platform when `oc` can see the
+`k8s-learning-lab` Route; otherwise it uses the local KVM desktop VM described
+in [Linux KVM desktop](LINUX-KVM.md). macOS selects `lima`. Force one with
+`K8S_LAB_PLATFORM=openshift|kvm|lima` (the in-cluster Deployment sets
+`K8S_LAB_PLATFORM=openshift`).
 
 | `lab.sh` command | On OpenShift |
 |---|---|
@@ -100,7 +103,7 @@ Parameters:
 | `NAMESPACE` | `k8s-learning-labs` | yes |
 | `SSH_PUBKEY` | — | yes (the public key authorised for `candidate`) |
 | `REPO_URL` | this GitHub repo | no |
-| `REPO_BRANCH` | `linux-kubevirt` | no |
+| `REPO_BRANCH` | `linux-desktop` | no |
 | `STORAGE_CLASS` | `px-csi-repl2` | no |
 
 Process it by hand (the web app does the same through the OpenShift API with

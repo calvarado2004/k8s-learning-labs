@@ -1,6 +1,11 @@
 # Architecture
 
-K8s Learning Labs is a local, single-user study platform. The host runs a FastAPI UI and a Lima VM; every cluster, filesystem and desktop interaction happens inside that one disposable VM.
+K8s Learning Labs is a single-user study platform with three support paths:
+**Lima on macOS**, **KVM/libvirt on a Linux desktop**, and **OpenShift
+Virtualization (KubeVirt)**. On the two local paths the host runs the FastAPI
+UI and one disposable VM; every cluster, filesystem and desktop interaction
+happens inside that VM. On OpenShift both the web UI and the VM are
+cluster-native objects (see the OpenShift section below).
 
 ## Deployment model
 
@@ -53,6 +58,29 @@ nothing while the desktop is static, so the noVNC page URL carries
 the web pod's `/ws/novnc` endpoint (`app/server.py`) to the noVNC Service, and
 uvicorn's 20 s WebSocket pings keep the router tunnel alive. `docs/OPENSHIFT.md`
 documents storage, Template parameters and troubleshooting.
+
+## Linux desktop KVM platform
+
+`app/backends.py::KvmBackend` (driven by `tools/kvm_vm.py` and `lab.sh`) is the
+native Linux-desktop counterpart of the Lima backend:
+
+- libvirt domain `k8s-learning-lab` on `qemu:///system` (q35, 4 vCPU, 8 GiB,
+  host-passthrough CPU, virtio disk + NIC, serial console, no graphics device);
+- libvirt storage pool `default`: `<vm>-base.qcow2` (Ubuntu 24.04 cloud image
+  cache), `<vm>.qcow2` (50 GiB overlay) and `<vm>-seed.iso` (NoCloud seed
+  generated with `cloud-localds`);
+- libvirt network `default`: DHCP lease read with `virsh domifaddr --source
+  lease`; SSH as `candidate` with a host-generated ed25519 key;
+- the host checkout is copied to `/lab` with tar over SSH on every ensure (the
+  Lima path mounts it at `/lab` instead);
+- `sudo -n bash /lab/setup/provision.sh` runs over SSH on first boot; afterwards
+  the same validators/seeds/terminal commands are used as on Lima;
+- noVNC stay on `127.0.0.1:16082` via an SSH local forward identical to Lima.
+
+`lab.sh` picks the platform with `K8S_LAB_PLATFORM`, or automatically: macOS →
+`lima`, Linux → `openshift` when `oc` can see the lab Route, otherwise `kvm`.
+`docs/LINUX-KVM.md` documents prerequisites, volumes, env vars and
+troubleshooting.
 
 ## Components
 

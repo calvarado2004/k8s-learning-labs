@@ -12,7 +12,18 @@ NOVNC_HOST_PORT="${K8S_LAB_NOVNC_PORT:-16082}"
 NAMESPACE="${K8S_LAB_NAMESPACE:-k8s-learning-labs}"
 PLATFORM="${K8S_LAB_PLATFORM:-}"
 if [[ -z "$PLATFORM" ]]; then
-  if [[ "$(uname -s)" == "Linux" ]]; then PLATFORM=openshift; else PLATFORM=lima; fi
+  if [[ "$(uname -s)" == "Linux" ]]; then
+    # Three support paths: lima (macOS), kvm (local Linux desktop) and
+    # openshift (KubeVirt deployment).  On Linux prefer the OpenShift flow only
+    # when the k8s-learning-lab Route is visible to oc; otherwise use KVM.
+    if command -v oc >/dev/null 2>&1 && timeout 8 oc get route k8s-learning-lab -n "$NAMESPACE" >/dev/null 2>&1; then
+      PLATFORM=openshift
+    else
+      PLATFORM=kvm
+    fi
+  else
+    PLATFORM=lima
+  fi
 fi
 case "$PLATFORM" in
   openshift|kubevirt)
@@ -20,15 +31,24 @@ case "$PLATFORM" in
     URL="${K8S_LAB_URL:-$(oc get route k8s-learning-lab -n "$NAMESPACE" -o jsonpath='https://{.spec.host}' 2>/dev/null || true)}"
     CURL_OPTS=(-kfsS)
     ;;
+  kvm|libvirt|qemu)
+    PLATFORM=kvm
+    URL="http://127.0.0.1:${PORT}"
+    CURL_OPTS=(-fsS)
+    ;;
   lima)
     URL="http://127.0.0.1:${PORT}"
     CURL_OPTS=(-fsS)
     ;;
   *)
-    printf 'Unknown K8S_LAB_PLATFORM=%s (use lima or openshift)\n' "$PLATFORM" >&2
+    printf 'Unknown K8S_LAB_PLATFORM=%s (use lima, kvm or openshift)\n' "$PLATFORM" >&2
     exit 1
     ;;
 esac
+export K8S_LAB_PLATFORM="$PLATFORM"
+KVM_URI="${K8S_LAB_LIBVIRT_URI:-qemu:///system}"
+KVM_DIR="${K8S_LAB_KVM_DIR:-$HOME/.local/share/k8s-learning-labs/kvm}"
+KVM_PY="${K8S_LAB_PYTHON:-python3}"
 LIMACTL="$ROOT/.tools/bin/limactl"
 RUN_DIR="$ROOT/.run"
 STATE_DIR="$ROOT/.state"
@@ -94,7 +114,23 @@ ensure_arch() {
     fail "This VM profile is for Apple Silicon macOS (Darwin arm64)."
 }
 
+kvm_ctl() { "$KVM_PY" "$ROOT/tools/kvm_vm.py" "$@"; }
+
+ensure_kvm_tools() {
+  local missing=() t
+  for t in virsh qemu-img cloud-localds ssh-keygen ssh; do
+    command -v "$t" >/dev/null 2>&1 || missing+=("$t")
+  done
+  if (( ${#missing[@]} > 0 )); then
+    fail "Missing KVM tools: ${missing[*]}. Fedora: sudo dnf install libvirt-client libvirt-daemon-kvm qemu-kvm cloud-utils-cloud-localds genisoimage; Debian/Ubuntu: sudo apt install libvirt-clients libvirt-daemon-system qemu-system-x86 qemu-utils cloud-image-utils genisoimage"
+  fi
+  virsh -c "$KVM_URI" uri >/dev/null 2>&1 || \
+    fail "Cannot connect to libvirt at $KVM_URI. Add your user to the libvirt group (then log in again) or set K8S_LAB_LIBVIRT_URI."
+}
+
 ensure_lima() {
+  if [[ "$PLATFORM" == "kvm" ]]; then ensure_kvm_tools; return; fi
+  [[ "$PLATFORM" == "lima" ]] || return 0
   if [[ -x "$LIMACTL" ]]; then return; fi
   ensure_arch
   say "Downloading Lima ${LIMA_VERSION} (one-time, ~50 MB)"
@@ -120,9 +156,18 @@ ensure_venv() {
 }
 
 vm_list_line() { "$LIMACTL" list "$VM_NAME" 2>/dev/null | tail -1 || true; }
-vm_exists() { [[ -f "$HOME/.lima/$VM_NAME/lima.yaml" ]]; }
-vm_running() { "$LIMACTL" list "$VM_NAME" 2>/dev/null | grep -q 'Running'; }
-vm_exec() { "$LIMACTL" shell "$VM_NAME" -- "$@"; }
+vm_exists() {
+  if [[ "$PLATFORM" == "kvm" ]]; then kvm_ctl exists >/dev/null 2>&1; return; fi
+  [[ -f "$HOME/.lima/$VM_NAME/lima.yaml" ]]
+}
+vm_running() {
+  if [[ "$PLATFORM" == "kvm" ]]; then [[ "$(kvm_ctl state 2>/dev/null || true)" == "running" ]]; return; fi
+  "$LIMACTL" list "$VM_NAME" 2>/dev/null | grep -q 'Running'
+}
+vm_exec() {
+  if [[ "$PLATFORM" == "kvm" ]]; then kvm_ctl ssh -- "$@"; return; fi
+  "$LIMACTL" shell "$VM_NAME" -- "$@"
+}
 
 web_pid() {
   [[ -f "$RUN_DIR/web.pid" ]] || return 1
@@ -240,8 +285,35 @@ cmd_up_openshift() {
     "$URL" "$novnc_host" "$(upper "$lab")" "$VM_NAME" "$NAMESPACE" "$ROOT/lab.sh"
 }
 
+cmd_up_kvm() {
+  ensure_venv
+  ensure_kvm_tools
+  local was_running=0
+  if vm_exists && vm_running; then was_running=1; fi
+  if [[ "$was_running" == "0" && ! -f "$STATE_DIR/active-lab.txt" ]]; then
+    printf 'ckad\n' > "$STATE_DIR/active-lab.txt"
+  fi
+  if [[ "$was_running" == "1" ]]; then setup_clear; fi
+  start_web
+  if [[ "$was_running" == "0" ]]; then
+    setup_write "starting" 1 6 "Creating the lab VM" "Creating the Ubuntu 24.04 KVM virtual machine (libvirt)"
+  fi
+  say "Ensuring the KVM lab VM $VM_NAME (libvirt, Ubuntu 24.04, 4 vCPU, 8 GiB, 50 GiB)"
+  if ! kvm_ctl ensure --timeout "${K8S_LAB_KVM_TIMEOUT:-1800}"; then
+    setup_write "failed" 2 6 "KVM VM preparation failed" "Inspect the terminal and libvirt logs, then retry"
+    fail "The KVM VM could not be prepared"
+  fi
+  setup_clear
+  start_desktop_tunnel
+  local version active_lab_label
+  version=$(vm_exec kubectl version -o json 2>/dev/null | /usr/bin/python3 -c 'import json,sys; print(json.load(sys.stdin)["serverVersion"]["gitVersion"])' 2>/dev/null || true)
+  active_lab_label=$(vm_exec cat /opt/k8s-learning-lab/active-lab 2>/dev/null || echo ckad | tr '[:lower:]' '[:upper:]')
+  printf '\n  K8s Learning Labs is ready\n  UI:       %s\n  Active:   %s 2026\n  SSH:      %s ssh\n  K8s:      %s on labs-control (KVM)\n\n' "$URL" "${active_lab_label:-CKAD}" "$ROOT/lab.sh" "${version:-v1.37.4}"
+}
+
 cmd_up() {
   if [[ "$PLATFORM" == "openshift" ]]; then cmd_up_openshift "$@"; return; fi
+  if [[ "$PLATFORM" == "kvm" ]]; then cmd_up_kvm "$@"; return; fi
   ensure_arch
   ensure_lima
   ensure_venv
@@ -370,6 +442,27 @@ start_desktop_tunnel() {
     return 0
   fi
   vm_running || return 0
+  if [[ "$PLATFORM" == "kvm" ]]; then
+    local ip ssh_bin
+    ip=$(kvm_ctl ip 2>/dev/null || true)
+    [[ -n "$ip" ]] || return 0
+    ssh_bin=$(command -v ssh || true)
+    [[ -n "$ssh_bin" ]] || return 0
+    nohup "$ssh_bin" -i "$KVM_DIR/id_ed25519" -o BatchMode=yes -o IdentitiesOnly=yes \
+      -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ExitOnForwardFailure=yes \
+      -o ServerAliveInterval=30 -o LogLevel=ERROR \
+      -N -L "127.0.0.1:${NOVNC_HOST_PORT}:127.0.0.1:6080" "candidate@$ip" \
+      > "$RUN_DIR/xfce-tunnel.log" 2>&1 < /dev/null &
+    echo $! > "$RUN_DIR/xfce-tunnel.pid"
+    sleep 1
+    if kill -0 "$(cat "$RUN_DIR/xfce-tunnel.pid")" 2>/dev/null; then
+      say "XFCE desktop tunnel: http://127.0.0.1:${NOVNC_HOST_PORT}/vnc.html"
+    else
+      rm -f "$RUN_DIR/xfce-tunnel.pid"
+      say "Warning: the XFCE noVNC tunnel did not start (see $RUN_DIR/xfce-tunnel.log)"
+    fi
+    return 0
+  fi
   local ssh_config="$HOME/.lima/$VM_NAME/ssh.config"
   local ssh_bin
   ssh_bin=$(command -v ssh || true)
@@ -417,6 +510,22 @@ cmd_down() {
     fi
     return
   fi
+  if [[ "$PLATFORM" == "kvm" ]]; then
+    setup_clear
+    stop_desktop_tunnel
+    stop_web
+    if vm_exists; then
+      if vm_running; then
+        kvm_ctl stop || fail "Could not stop the KVM VM"
+        say "Stopped the KVM VM (the disk, cluster and progress are preserved)"
+      else
+        say "The KVM VM is already stopped"
+      fi
+    else
+      say "No k8s-learning-lab VM exists yet"
+    fi
+    return
+  fi
   setup_clear
   stop_desktop_tunnel
   stop_web
@@ -451,6 +560,27 @@ cmd_status() {
     fi
     printf 'noVNC:     %s\n' "$(oc get route k8s-learning-lab-novnc -n "$NAMESPACE" -o jsonpath='{.spec.host}' 2>/dev/null || true)"
     printf 'Template:  %s (namespace %s)\n' k8s-learning-lab-vm "$NAMESPACE"
+    return
+  fi
+  if [[ "$PLATFORM" == "kvm" ]]; then
+    printf 'Lab:       %s\n' "$ROOT"
+    printf 'Platform:  KVM (libvirt %s)\n' "$KVM_URI"
+    printf 'VM:        %s (%s)\n' "$VM_NAME" "$(kvm_ctl state 2>/dev/null || echo unknown)"
+    if web_up; then
+      printf 'Web UI:    %s (running)\n' "$URL"
+      printf 'Cluster:   '
+      curl "${CURL_OPTS[@]}" --max-time 5 "$URL/api/health" | /usr/bin/python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("version") or d.get("cluster"), "\u2014", d.get("detail",""))' 2>/dev/null || echo unavailable
+      printf 'Active:    '
+      curl "${CURL_OPTS[@]}" --max-time 5 "$URL/api/labs" | /usr/bin/python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("active","unknown").upper())' 2>/dev/null || echo unknown
+    else
+      printf 'Web UI:    not running\n'
+    fi
+    if vm_running; then
+      printf 'Kubernetes: '
+      vm_exec kubectl version -o json 2>/dev/null | /usr/bin/python3 -c 'import json,sys; print(json.load(sys.stdin)["serverVersion"]["gitVersion"])' 2>/dev/null || true
+      printf 'Node:      '
+      vm_exec kubectl get nodes --no-headers 2>/dev/null | head -1 || true
+    fi
     return
   fi
   printf 'Lab:       %s\n' "$ROOT"
@@ -529,6 +659,7 @@ cmd_reset() {
   fi
   ensure_lima
   if ! vm_running; then fail "The VM is stopped. Run ./lab.sh up first."; fi
+  if [[ "$PLATFORM" == "kvm" ]] && ! web_up; then start_web; fi
   local target="${1:-}"
   if [[ -z "$target" ]]; then
     if [[ -f "$STATE_DIR/active-lab.txt" ]]; then target=$(cat "$STATE_DIR/active-lab.txt"); else target=ckad; fi
@@ -573,6 +704,7 @@ cmd_check() {
   fi
   ensure_lima
   if ! vm_running; then fail "The VM is stopped. Run ./lab.sh up first."; fi
+  if [[ "$PLATFORM" == "kvm" ]] && ! web_up; then start_web; fi
   local n="${1:-}"
   local validation_script=/lab/app/validators.py
   [[ "$(active_lab_id)" == "cka" ]] && validation_script=/lab/app/cka_validators.py
@@ -582,10 +714,10 @@ cmd_check() {
       say "Checking all 17 scenarios"
       curl "${CURL_OPTS[@]}" --max-time 240 -X POST "$URL/api/check-all" | /usr/bin/python3 -c 'import json,sys; d=json.load(sys.stdin); print("%s/%s scenarios passing" % (d.get("passed", 0), d.get("total", 17))); [print("  Q%s: %s — %s" % (k, "PASS" if v.get("passed") else "fail", v.get("summary", ""))) for k, v in sorted(d.get("results", {}).items(), key=lambda x: int(x[0]))]'
     else
-      for i in $(seq 1 17); do "$LIMACTL" shell "$VM_NAME" -- /usr/bin/python3 "$validation_script" "$i" 2>/dev/null | /usr/bin/python3 -c 'import json,sys; d=json.load(sys.stdin); print(("PASS" if d.get("passed") else "fail"), d.get("summary",""))' | sed "s/^/Q$i: /"; done
+      for i in $(seq 1 17); do vm_exec /usr/bin/python3 "$validation_script" "$i" 2>/dev/null | /usr/bin/python3 -c 'import json,sys; d=json.load(sys.stdin); print(("PASS" if d.get("passed") else "fail"), d.get("summary",""))' | sed "s/^/Q$i: /"; done
     fi
   elif [[ "$n" =~ ^([1-9]|1[0-7])$ ]]; then
-    "$LIMACTL" shell "$VM_NAME" -- /usr/bin/python3 "$validation_script" "$n" | /usr/bin/python3 -m json.tool
+    vm_exec /usr/bin/python3 "$validation_script" "$n" | /usr/bin/python3 -m json.tool
   else
     fail "Usage: ./lab.sh check [1-17|all]"
   fi
@@ -671,6 +803,20 @@ cmd_destroy() {
     say "Deleted the KubeVirt VM. The web UI and VM template remain deployed."
     return
   fi
+  if [[ "$PLATFORM" == "kvm" ]]; then
+    ensure_kvm_tools
+    local lab
+    lab=$(active_lab_id)
+    if web_up; then
+      curl "${CURL_OPTS[@]}" --max-time 600 -X POST "$URL/api/labs/$lab/destroy" >/dev/null || fail "Destroy failed; inspect $RUN_DIR/web.log"
+    else
+      kvm_ctl delete || fail "Could not delete the KVM VM"
+      rm -f "$STATE_DIR/exam.json" "$STATE_DIR/setup.json" "$STATE_DIR/active-lab.txt"
+    fi
+    stop_desktop_tunnel
+    say "Deleted the KVM VM. Rebuild it with: ./lab.sh recreate <ckad|cka|cks>"
+    return
+  fi
   destroy_lima_environment
   say "Lab environment destroyed. Rebuild one from IaC with: ./lab.sh recreate <ckad|cka|cks>"
 }
@@ -700,6 +846,21 @@ cmd_recreate() {
     say "Deleting the current KubeVirt VM"
     curl "${CURL_OPTS[@]}" --max-time 600 -X POST "$URL/api/labs/$lab/destroy" >/dev/null || fail "Destroy failed"
     say "Deploying $(upper "$target") 2026 from the KubeVirt VM template"
+    curl "${CURL_OPTS[@]}" --max-time 2400 -X POST "$URL/api/labs/$target/activate" >/dev/null || fail "Rebuild failed"
+    say "Recreated $(upper "$target") 2026 from scratch — open $URL"
+    return
+  fi
+  if [[ "$PLATFORM" == "kvm" ]]; then
+    ensure_venv
+    "$ROOT/.venv/bin/python" "$ROOT/tools/lab_iac.py" validate "$target" >/dev/null || \
+      fail "IaC manifest validation failed for $target"
+    local lab
+    lab=$(active_lab_id)
+    confirm_destroy "recreate the KVM VM from the Ubuntu cloud image and reseed $(upper "$target") 2026" "$target"
+    if ! web_up; then start_web; fi
+    say "Deleting the current KVM VM"
+    curl "${CURL_OPTS[@]}" --max-time 600 -X POST "$URL/api/labs/$lab/destroy" >/dev/null || fail "Destroy failed"
+    say "Deploying $(upper "$target") 2026 from a fresh KVM VM"
     curl "${CURL_OPTS[@]}" --max-time 2400 -X POST "$URL/api/labs/$target/activate" >/dev/null || fail "Rebuild failed"
     say "Recreated $(upper "$target") 2026 from scratch — open $URL"
     return
@@ -737,6 +898,16 @@ cmd_ssh() {
     fi
     return
   fi
+  if [[ "$PLATFORM" == "kvm" ]]; then
+    ensure_kvm_tools
+    if ! vm_running; then fail "The VM is stopped. Run ./lab.sh up first."; fi
+    if (( $# > 0 )); then
+      kvm_ctl ssh -- bash -lc "$*"
+    else
+      exec "$KVM_PY" "$ROOT/tools/kvm_vm.py" ssh
+    fi
+    return
+  fi
   ensure_lima
   if ! vm_running; then fail "The VM is stopped. Run ./lab.sh up first."; fi
   if (( $# > 0 )); then "$LIMACTL" shell "$VM_NAME" -- bash -lc "$*"; else exec "$LIMACTL" shell "$VM_NAME" -- bash -l; fi
@@ -748,7 +919,7 @@ K8s Learning Labs — CKAD + CKA + CKS · local Kubernetes 1.37.4
 
 Usage: ./lab.sh <command> [args]
 
-  up             Create/start the Lima VM and the web UI (idempotent)
+  up             Create/start the lab VM and the web UI (idempotent)
   down           Stop the web UI and the VM (disk and progress are kept)
   status         Show VM, Kubernetes, active lab and web UI status
   url            Print the web UI URL
@@ -764,9 +935,11 @@ Usage: ./lab.sh <command> [args]
   web <action>   Control only the web UI: start, stop, restart, status, logs
   help           Show this help
 
-Platform: $PLATFORM ($(uname -s)). On Linux the lab VM is a KubeVirt VirtualMachine on
-OpenShift and the web UI runs as a Deployment behind an OpenShift Route. On macOS
-the original Lima VM flow is used unchanged. Force either with K8S_LAB_PLATFORM.
+Platform: $PLATFORM ($(uname -s)). Supported platforms: lima (macOS), kvm (Linux
+desktop libvirt/QEMU with the 'default' storage pool and network) and openshift
+(KubeVirt VirtualMachine behind an OpenShift Route). On Linux lab.sh uses
+OpenShift when its Route is visible to oc and the local KVM VM otherwise; set
+K8S_LAB_PLATFORM=lima|kvm|openshift to force one.
 Web UI: $URL
 EOF
 }

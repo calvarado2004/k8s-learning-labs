@@ -33,7 +33,7 @@ parameters:
   - name: REPO_BRANCH
     displayName: Repository branch
     description: Branch checked out inside the VM at /lab.
-    value: linux-kubevirt
+    value: linux-desktop
   - name: STORAGE_CLASS
     displayName: StorageClass for the VM root disk
     description: >-

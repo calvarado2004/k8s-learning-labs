@@ -12,6 +12,7 @@ from app import backends
 def test_platform_detection_auto_and_override(monkeypatch):
     monkeypatch.delenv("K8S_LAB_PLATFORM", raising=False)
     monkeypatch.delenv("KUBERNETES_SERVICE_HOST", raising=False)
+    monkeypatch.setattr(backends.sys, "platform", "darwin")
     assert backends.platform_name() == "lima"
 
     monkeypatch.setenv("KUBERNETES_SERVICE_HOST", "10.0.0.1")
@@ -26,6 +27,8 @@ def test_make_backend_accepts_the_platform_aliases():
     assert backends.make_backend("lima").name == "lima"
     assert backends.make_backend("openshift").name == "openshift"
     assert backends.make_backend("kubevirt").name == "openshift"
+    assert backends.make_backend("kvm").name == "kvm"
+    assert backends.make_backend("libvirt").name == "kvm"
     with pytest.raises(backends.BackendError):
         backends.make_backend("no-such-platform")
 

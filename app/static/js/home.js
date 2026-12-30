@@ -322,7 +322,8 @@
   function showDestroyModal() {
     const current = activeLab();
     if (!current || !vmExists) return;
-    const vmKind = (window.__labUiConfig && window.__labUiConfig.platform === 'openshift') ? 'KubeVirt VM' : 'Lima VM';
+    const uiPlatform = window.__labUiConfig && window.__labUiConfig.platform;
+    const vmKind = uiPlatform === 'openshift' ? 'KubeVirt VM' : (uiPlatform === 'kvm' ? 'KVM VM' : 'Lima VM');
     modalMode = 'destroy';
     pendingTargetId = current.id;
     els.switchEyebrow.textContent = 'DESTROY CLUSTER';

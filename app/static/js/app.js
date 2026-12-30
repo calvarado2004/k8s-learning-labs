@@ -568,8 +568,9 @@
   function showLabInfo() {
     const health = state.health || {};
     const ready = health.cluster === 'ready';
-    const onOpenShift = Boolean(window.__labUiConfig && window.__labUiConfig.platform === 'openshift');
-    const vmKind = onOpenShift ? 'KubeVirt VM' : 'Lima VM';
+    const platformName = (window.__labUiConfig && window.__labUiConfig.platform) || 'lima';
+    const onOpenShift = platformName === 'openshift';
+    const vmKind = onOpenShift ? 'KubeVirt VM' : (platformName === 'kvm' ? 'KVM VM' : 'Lima VM');
     const code = (labInfo && labInfo.code) || LAB_ID.toUpperCase();
     const isCka = LAB_ID === 'cka';
     const isCks = LAB_ID === 'cks';
@@ -596,7 +597,7 @@
         <div class="info-grid">
           <div class="info-tile"><span>Cluster</span><strong>${escapeHtml(health.version || 'v1.37.4')} · ${ready ? 'Ready' : 'not answering'}</strong></div>
           <div class="info-tile"><span>Nodes</span><strong>${health.readyNodes || '—'} ready / ${health.totalNodes || '—'} total</strong></div>
-          <div class="info-tile"><span>VM</span><strong>${onOpenShift ? 'KubeVirt · 4 vCPU · 8 GiB · 30 GiB' : 'Lima · 4 vCPU · 8 GiB · 50 GiB'}</strong></div>
+          <div class="info-tile"><span>VM</span><strong>${onOpenShift ? 'KubeVirt · 4 vCPU · 8 GiB · 30 GiB' : (platformName === 'kvm' ? 'KVM · 4 vCPU · 8 GiB · 50 GiB' : 'Lima · 4 vCPU · 8 GiB · 50 GiB')}</strong></div>
           <div class="info-tile"><span>Terminal</span><strong><code>candidate@labs-control</code></strong></div>
           <div class="info-tile"><span>${isCka ? 'Gateway endpoint' : 'Ingress endpoint'}</span><strong><code>${endpoint}</code></strong></div>
           <div class="info-tile"><span>Local registry</span><strong><code>registry.labs.local:5000</code></strong></div>

@@ -1,11 +1,16 @@
 """VM backends for K8s Learning Labs.
 
 The web UI talks to its lab VM through one small interface so the same
-FastAPI app can run in two places:
+FastAPI app can run in three places:
 
 ``lima``
     The original macOS + Lima workstation flow (``limactl shell`` / a local
     OpenSSH tunnel to noVNC).
+
+``kvm``
+    A Linux desktop KVM guest managed with libvirt (``qemu:///system``): an
+    Ubuntu cloud image with a NoCloud seed ISO, a libvirt storage-pool disk
+    and the ``default`` NAT network, reached over SSH plus a localhost tunnel.
 
 ``openshift``
     OpenShift Virtualization (KubeVirt).  The lab VM is a ``VirtualMachine``
@@ -14,7 +19,12 @@ FastAPI app can run in two places:
 
 Environment variables
 ---------------------
-K8S_LAB_PLATFORM       ``lima`` or ``openshift`` (default: auto-detected)
+K8S_LAB_PLATFORM       ``lima``, ``kvm`` or ``openshift`` (default: auto-detected)
+K8S_LAB_LIBVIRT_URI    libvirt connection URI for ``kvm`` (default qemu:///system)
+K8S_LAB_KVM_POOL       libvirt storage pool for the VM disks (default ``default``)
+K8S_LAB_KVM_NETWORK    libvirt network for the VM NIC (default ``default``)
+K8S_LAB_KVM_IMAGE      Ubuntu cloud image URL for ``kvm``
+K8S_LAB_KVM_DIR        host state dir: SSH key, cloud-init, domain XML
 K8S_LAB_VM             VirtualMachine name (default ``k8s-learning-lab``)
 K8S_LAB_NAMESPACE      namespace of the VM (default: pod namespace)
 K8S_LAB_SSH_HOST       host used for SSH (default ``<vm>-ssh.<ns>.svc``)
@@ -27,9 +37,11 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
+import sys
 import time
 from pathlib import Path
 from typing import Any, Optional
@@ -42,7 +54,7 @@ SETUP_FILE = ROOT / ".state" / "setup.json"
 RUN_DIR = ROOT / ".run"
 
 DEFAULT_REPO_URL = "https://github.com/calvarado2004/k8s-learning-labs.git"
-DEFAULT_REPO_BRANCH = "linux-kubevirt"
+DEFAULT_REPO_BRANCH = "linux-desktop"
 DEFAULT_NOVNC_QUERY = "vnc.html?autoconnect=true&resize=remote&reconnect=true"
 
 
@@ -57,18 +69,22 @@ class BackendTimeout(BackendError):
 def platform_name() -> str:
     value = os.environ.get("K8S_LAB_PLATFORM", "").strip().lower()
     if value:
-        return value
+        return "openshift" if value == "kubevirt" else value
     # Inside an OpenShift pod the service environment is always present.
-    return "openshift" if os.environ.get("KUBERNETES_SERVICE_HOST") else "lima"
+    if os.environ.get("KUBERNETES_SERVICE_HOST"):
+        return "openshift"
+    return "lima" if sys.platform == "darwin" else "kvm"
 
 
 def make_backend(name: Optional[str] = None):
     name = (name or platform_name()).strip().lower()
     if name == "lima":
         return LimaBackend()
+    if name in ("kvm", "libvirt", "qemu", "linux"):
+        return KvmBackend()
     if name in ("openshift", "kubevirt"):
         return KubeVirtBackend()
-    raise BackendError(f"Unknown K8S_LAB_PLATFORM {name!r} (use lima or openshift)")
+    raise BackendError(f"Unknown K8S_LAB_PLATFORM {name!r} (use lima, kvm or openshift)")
 
 
 def write_setup(state: str, step: int, total: int, title: str, detail: str) -> None:
@@ -217,6 +233,464 @@ class LimaBackend:
             raise BackendTimeout("Deleting the lab VM timed out")
         if proc.returncode != 0 and self.exists():
             raise BackendError((proc.stderr or proc.stdout)[-1000:])
+
+    # -- desktop / noVNC ---------------------------------------------------
+    def close_desktop_tunnel(self) -> None:
+        pid_file = RUN_DIR / "xfce-tunnel.pid"
+        try:
+            pid = int(pid_file.read_text().strip())
+        except (OSError, ValueError):
+            return
+        try:
+            os.kill(pid, 15)
+        except OSError:
+            pass
+        try:
+            pid_file.unlink()
+        except OSError:
+            pass
+
+    def novnc_url(self) -> str:
+        override = os.environ.get("K8S_LAB_NOVNC_URL", "").strip()
+        if override:
+            return override
+        port = os.environ.get("K8S_LAB_NOVNC_PORT", "16082")
+        return f"http://127.0.0.1:{port}/{DEFAULT_NOVNC_QUERY}"
+
+
+# --------------------------------------------------------------------------- KVM
+
+DEFAULT_UBUNTU_CLOUD_IMAGE = (
+    "https://cloud-images.ubuntu.com/releases/noble/release-20261213/"
+    "ubuntu-24.04-server-cloudimg-amd64.img"
+)
+KVM_CPUS = int(os.environ.get("K8S_LAB_KVM_CPUS", "4"))
+KVM_MEMORY_MIB = int(os.environ.get("K8S_LAB_KVM_MEMORY_MIB", "8192"))
+KVM_DISK_GIB = int(os.environ.get("K8S_LAB_KVM_DISK_GIB", "50"))
+
+
+class KvmBackend:
+    """Local Linux desktop VM: a libvirt-managed KVM guest (qemu:///system).
+
+    The VM runs an Ubuntu 24.04 cloud image with a NoCloud seed ISO and a
+    qcow2 overlay (backed by the pristine cloud image) stored as libvirt
+    storage-pool volumes.  It is reached over the libvirt NAT network with
+    SSH; the desktop is exposed through a localhost SSH tunnel exactly like
+    the macOS/Lima flow.
+    """
+
+    name = "kvm"
+
+    def __init__(self) -> None:
+        self.vm_name = VM_NAME
+        self.uri = os.environ.get("K8S_LAB_LIBVIRT_URI", "qemu:///system")
+        self.pool = os.environ.get("K8S_LAB_KVM_POOL", "default")
+        self.network = os.environ.get("K8S_LAB_KVM_NETWORK", "default")
+        self.image_url = os.environ.get("K8S_LAB_KVM_IMAGE", DEFAULT_UBUNTU_CLOUD_IMAGE)
+        self.state_dir = Path(os.environ.get(
+            "K8S_LAB_KVM_DIR", str(Path.home() / ".local/share/k8s-learning-labs/kvm")))
+        self.ssh_key = self.state_dir / "id_ed25519"
+        self.base_volume = f"{self.vm_name}-base.qcow2"
+        self.disk_volume = f"{self.vm_name}.qcow2"
+        self.seed_volume = f"{self.vm_name}-seed.iso"
+        self._ip_cache: Optional[tuple[str, float]] = None
+
+    # -- libvirt plumbing --------------------------------------------------
+    def _virsh(self, *args: str, timeout: int = 60, check: bool = True) -> subprocess.CompletedProcess:
+        try:
+            proc = subprocess.run(
+                ["virsh", "-c", self.uri, *args],
+                text=True, capture_output=True, timeout=timeout,
+            )
+        except FileNotFoundError:
+            raise BackendError("virsh not found; install libvirt-client / libvirt-daemon-kvm")
+        if check and proc.returncode != 0:
+            raise BackendError(
+                (proc.stderr or proc.stdout).strip()[-1000:] or f"virsh {' '.join(args)} failed")
+        return proc
+
+    def exists(self) -> bool:
+        return self._virsh("dominfo", self.vm_name, check=False).returncode == 0
+
+    def state(self) -> str:
+        if not self.exists():
+            return "absent"
+        proc = self._virsh("domstate", self.vm_name, check=False)
+        if proc.returncode != 0:
+            return "unknown"
+        raw = proc.stdout.strip().lower()
+        mapping = {
+            "running": "running",
+            "shut off": "stopped",
+            "shutoff": "stopped",
+            "paused": "paused",
+            "in shutdown": "stopping",
+            "dying": "stopping",
+            "crashed": "error",
+            "pmsuspended": "paused",
+        }
+        return mapping.get(raw, raw or "unknown")
+
+    # -- volumes -----------------------------------------------------------
+    def _volume_exists(self, name: str) -> bool:
+        return self._virsh("vol-info", "--pool", self.pool, name, check=False).returncode == 0
+
+    def _delete_volume(self, name: str) -> None:
+        if self._volume_exists(name):
+            self._virsh("vol-delete", "--pool", self.pool, name, timeout=120, check=False)
+
+    def _create_volume_from_file(self, name: str, local: Path, capacity: int, fmt: str) -> None:
+        if self._volume_exists(name):
+            self._delete_volume(name)
+        self._virsh("vol-create-as", self.pool, name, str(capacity), "--format", fmt, timeout=120)
+        self._virsh("vol-upload", "--pool", self.pool, "--vol", name, str(local), timeout=1800)
+
+    def _ensure_base_volume(self) -> None:
+        if self._volume_exists(self.base_volume):
+            return
+        cache = self.state_dir / "cache"
+        cache.mkdir(parents=True, exist_ok=True)
+        image = cache / "ubuntu-24.04-server-cloudimg-amd64.img"
+        if not image.exists() or image.stat().st_size < 50_000_000:
+            part = image.with_suffix(".part")
+            print(f"Downloading Ubuntu 24.04 cloud image from {self.image_url}", flush=True)
+            proc = subprocess.run(
+                ["curl", "-fL", "--retry", "3", "-o", str(part), self.image_url],
+                text=True, capture_output=True, timeout=1800,
+            )
+            if proc.returncode != 0:
+                raise BackendError((proc.stderr or proc.stdout).strip()[-1000:]
+                                   or "could not download the Ubuntu cloud image")
+            part.replace(image)
+        capacity = max(image.stat().st_size, 5 * 1024 ** 3)
+        print(f"Uploading the base image into libvirt pool {self.pool!r}", flush=True)
+        self._create_volume_from_file(self.base_volume, image, capacity, "qcow2")
+
+    def _ensure_ssh_key(self) -> None:
+        if self.ssh_key.exists():
+            return
+        self.state_dir.mkdir(parents=True, exist_ok=True)
+        proc = subprocess.run(
+            ["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "k8s-learning-lab",
+             "-f", str(self.ssh_key)],
+            text=True, capture_output=True, timeout=60,
+        )
+        if proc.returncode != 0:
+            raise BackendError((proc.stderr or proc.stdout)[-500:] or "ssh-keygen failed")
+        os.chmod(self.ssh_key, 0o600)
+
+    # -- cloud-init + domain ----------------------------------------------
+    def _user_data(self) -> str:
+        pubkey = Path(str(self.ssh_key) + ".pub").read_text().strip()
+        return f"""#cloud-config
+hostname: labs-control
+fqdn: labs-control
+prefer_fqdn_over_hostname: true
+manage_etc_hosts: true
+users:
+  - default
+  - name: candidate
+    gecos: K8s Learning Labs candidate
+    shell: /bin/bash
+    groups: [adm, sudo]
+    sudo: ALL=(ALL) NOPASSWD:ALL
+    lock_passwd: true
+    ssh_authorized_keys:
+      - {pubkey}
+ssh_pwauth: false
+"""
+
+    def _create_seed_iso(self) -> None:
+        self.state_dir.mkdir(parents=True, exist_ok=True)
+        user_data = self.state_dir / "user-data"
+        meta_data = self.state_dir / "meta-data"
+        seed_iso = self.state_dir / "seed.iso"
+        user_data.write_text(self._user_data())
+        os.chmod(user_data, 0o600)
+        meta_data.write_text("instance-id: k8s-learning-lab\nlocal-hostname: labs-control\n")
+        proc = subprocess.run(
+            ["cloud-localds", str(seed_iso), str(user_data), str(meta_data)],
+            text=True, capture_output=True, timeout=120,
+        )
+        if proc.returncode != 0:
+            raise BackendError((proc.stderr or proc.stdout)[-1000:] or "cloud-localds failed")
+        self._create_volume_from_file(
+            self.seed_volume, seed_iso, seed_iso.stat().st_size, "raw")
+
+    def _domain_xml(self) -> str:
+        return f"""<domain type='kvm'>
+  <name>{self.vm_name}</name>
+  <title>K8s Learning Labs</title>
+  <memory unit='MiB'>{KVM_MEMORY_MIB}</memory>
+  <currentMemory unit='MiB'>{KVM_MEMORY_MIB}</currentMemory>
+  <vcpu placement='static'>{KVM_CPUS}</vcpu>
+  <os>
+    <type arch='x86_64' machine='q35'>hvm</type>
+    <boot dev='hd'/>
+  </os>
+  <features><acpi/><apic/></features>
+  <cpu mode='host-passthrough' check='none'/>
+  <clock offset='utc'/>
+  <on_poweroff>destroy</on_poweroff>
+  <on_reboot>restart</on_reboot>
+  <on_crash>destroy</on_crash>
+  <devices>
+    <disk type='volume' device='disk'>
+      <driver name='qemu' type='qcow2' cache='none' io='native' discard='unmap'/>
+      <source pool='{self.pool}' volume='{self.disk_volume}'/>
+      <target dev='vda' bus='virtio'/>
+    </disk>
+    <disk type='volume' device='cdrom'>
+      <driver name='qemu' type='raw'/>
+      <source pool='{self.pool}' volume='{self.seed_volume}'/>
+      <target dev='sda' bus='sata'/>
+      <readonly/>
+    </disk>
+    <interface type='network'>
+      <source network='{self.network}'/>
+      <model type='virtio'/>
+    </interface>
+    <serial type='pty'/>
+    <console type='pty'/>
+    <rng model='virtio'><backend model='random'>/dev/urandom</backend></rng>
+    <memballoon model='virtio'/>
+  </devices>
+</domain>
+"""
+
+    def create_vm(self) -> None:
+        if self.exists():
+            return
+        self.state_dir.mkdir(parents=True, exist_ok=True)
+        self._ensure_ssh_key()
+        self._ensure_base_volume()
+        if self._volume_exists(self.disk_volume):
+            self._delete_volume(self.disk_volume)
+        self._virsh(
+            "vol-create-as", self.pool, self.disk_volume, f"{KVM_DISK_GIB}G",
+            "--format", "qcow2",
+            "--backing-vol", self.base_volume,
+            "--backing-vol-format", "qcow2",
+            timeout=120,
+        )
+        self._create_seed_iso()
+        xml_file = self.state_dir / f"{self.vm_name}.xml"
+        xml_file.write_text(self._domain_xml())
+        self._virsh("define", str(xml_file), timeout=120)
+
+    # -- guest access ------------------------------------------------------
+    @staticmethod
+    def _parse_ip(text: str) -> Optional[str]:
+        match = re.search(r"\bipv4\s+(\d{1,3}(?:\.\d{1,3}){3})/", text)
+        return match.group(1) if match else None
+
+    def guest_ip(self, refresh: bool = False) -> Optional[str]:
+        if (not refresh and self._ip_cache
+                and time.monotonic() - self._ip_cache[1] < 30):
+            return self._ip_cache[0]
+        ip: Optional[str] = None
+        for args in (("domifaddr", self.vm_name, "--source", "lease"),
+                     ("domifaddr", self.vm_name)):
+            proc = self._virsh(*args, timeout=20, check=False)
+            if proc.returncode == 0:
+                ip = self._parse_ip(proc.stdout)
+                if ip:
+                    break
+        if ip:
+            self._ip_cache = (ip, time.monotonic())
+        return ip
+
+    def _ssh_command_for(self, ip: str, tty: bool = False) -> list[str]:
+        command = [
+            "ssh", "-i", str(self.ssh_key),
+            "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=no",
+            "-o", "UserKnownHostsFile=/dev/null", "-o", "LogLevel=ERROR",
+            "-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=30",
+            "-o", "IdentitiesOnly=yes",
+        ]
+        if tty:
+            command += ["-tt"]
+        return command + [f"candidate@{ip}"]
+
+    def run(self, args: list[str], timeout: int = 60, sudo: bool = False) -> subprocess.CompletedProcess:
+        ip = self.guest_ip()
+        if not ip:
+            return subprocess.CompletedProcess(
+                args, 255, "", "cannot determine the KVM VM IP address (is it running?)")
+        remote = ("sudo -n " if sudo else "") + shlex.join(args)
+        command = self._ssh_command_for(ip) + [remote]
+        env = os.environ.copy()
+        env.setdefault("LANG", "en_US.UTF-8")
+        return subprocess.run(command, text=True, capture_output=True, timeout=timeout, env=env)
+
+    def terminal_command(self) -> list[str]:
+        ip = self.guest_ip()
+        if not ip:
+            raise BackendError("The KVM VM is not running (no IP address)")
+        return self._ssh_command_for(ip, tty=True) + ["bash", "-l"]
+
+    # -- lifecycle ---------------------------------------------------------
+    def wait_for_ip(self, timeout: int = 180) -> str:
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            ip = self.guest_ip(refresh=True)
+            if ip:
+                return ip
+            time.sleep(2)
+        raise BackendTimeout("the KVM VM did not get a libvirt DHCP lease")
+
+    def wait_for_ssh(self, timeout: int = 300) -> None:
+        deadline = time.monotonic() + timeout
+        last = "timeout"
+        while time.monotonic() < deadline:
+            ip = self.guest_ip(refresh=True)
+            if ip:
+                try:
+                    proc = subprocess.run(
+                        self._ssh_command_for(ip) + ["true"],
+                        text=True, capture_output=True, timeout=12,
+                    )
+                    if proc.returncode == 0:
+                        return
+                    last = (proc.stderr or "").strip()[-200:]
+                except subprocess.TimeoutExpired:
+                    last = "ssh timeout"
+            time.sleep(3)
+        raise BackendTimeout(f"SSH to the KVM VM did not become ready ({last})")
+
+    def start(self, timeout: int = 600) -> None:
+        state = self.state()
+        if state == "running":
+            return
+        if state == "paused":
+            self._virsh("resume", self.vm_name, timeout=60)
+            self.wait_for_ssh(timeout=min(timeout, 120))
+            return
+        self._ip_cache = None
+        self._virsh("start", self.vm_name, timeout=120)
+        self.wait_for_ip(timeout=min(timeout, 180))
+        self.wait_for_ssh(timeout=timeout)
+
+    def stop(self, timeout: int = 300) -> None:
+        if self.state() in ("stopped", "absent"):
+            return
+        proc = self._virsh("shutdown", self.vm_name, timeout=60, check=False)
+        if proc.returncode != 0 and self.state() not in ("stopped", "absent"):
+            raise BackendError((proc.stderr or proc.stdout).strip()[-1000:]
+                               or "virsh shutdown failed")
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if self.state() in ("stopped", "absent"):
+                self._ip_cache = None
+                return
+            time.sleep(2)
+        raise BackendTimeout(
+            "the KVM VM did not shut down in time; inspect it with: "
+            f"virsh -c {self.uri} console {self.vm_name}")
+
+    def delete(self, timeout: int = 300) -> None:
+        if not self.exists():
+            return
+        if self.state() != "stopped":
+            try:
+                self.stop(timeout=min(timeout, 300))
+            except BackendError:
+                self._virsh("destroy", self.vm_name, timeout=60, check=False)
+        self._virsh("undefine", self.vm_name, timeout=120, check=False)
+        self._delete_volume(self.disk_volume)
+        self._delete_volume(self.seed_volume)
+        self._ip_cache = None
+
+    # -- provisioning ------------------------------------------------------
+    def sync_repo(self) -> None:
+        """Copy this checkout into the VM at /lab (the Lima flow mounts it)."""
+        ip = self.guest_ip()
+        if not ip:
+            raise BackendError("cannot sync the repository: the KVM VM has no IP address")
+        excludes = [
+            "--exclude=./.venv", "--exclude=./.tools", "--exclude=./.run",
+            "--exclude=./.state", "--exclude=./.pytest_cache",
+            "--exclude=./tests/artifacts", "--exclude=__pycache__",
+            "--exclude=*.pyc", "--exclude=./.DS_Store",
+        ]
+        tar = subprocess.Popen(
+            ["tar", "-C", str(ROOT), "-czf", "-", *excludes, "."],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        )
+        try:
+            proc = subprocess.run(
+                self._ssh_command_for(ip)
+                + ["sudo -n mkdir -p /lab && sudo -n tar -xzf - -C /lab"],
+                stdin=tar.stdout, text=True, capture_output=True, timeout=300,
+            )
+        finally:
+            if tar.stdout:
+                tar.stdout.close()
+            tar.wait()
+        if proc.returncode != 0:
+            raise BackendError((proc.stderr or proc.stdout).strip()[-1000:]
+                               or "could not copy the repository into the VM")
+
+    def wait_cluster_ready(self, timeout: int = 600) -> None:
+        """Wait for the seeded cluster infrastructure after a VM power cycle."""
+        script = (
+            "export KUBECONFIG=/home/candidate/.kube/config; "
+            "kubectl get --raw=/readyz >/dev/null 2>&1 && "
+            "[ \"$(kubectl get nodes --no-headers 2>/dev/null | awk '$2==\"Ready\"' | wc -l)\" -ge 3 ] && "
+            "kubectl -n kube-system rollout status daemonset/cilium --timeout=1s >/dev/null 2>&1 && "
+            "kubectl -n ingress-nginx rollout status deployment/ingress-nginx-controller --timeout=1s >/dev/null 2>&1 && "
+            "kubectl -n nginx-gateway rollout status deployment/ngf-nginx-gateway-fabric --timeout=1s >/dev/null 2>&1"
+        )
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            try:
+                proc = self.run(["bash", "-lc", script], timeout=25)
+                if proc.returncode == 0:
+                    return
+            except subprocess.TimeoutExpired:
+                pass
+            time.sleep(5)
+
+    def ensure_vm(self, timeout: int = 1800) -> None:
+        """Create the VM if needed, boot it, sync /lab and provision it once."""
+        started = time.monotonic()
+        created = not self.exists()
+        if created:
+            write_setup("starting", 1, 6, "Creating the lab VM",
+                        "Creating the Ubuntu 24.04 KVM virtual machine (cloud image + NoCloud seed)")
+            self.create_vm()
+        if self.state() != "running":
+            write_setup("provisioning", 2, 6, "Starting the lab VM",
+                        "Booting the KVM virtual machine")
+            self.start(timeout=min(600, max(120, int(timeout - (time.monotonic() - started)))))
+        else:
+            self.wait_for_ssh(timeout=120)
+        self.sync_repo()
+        marker = self.run(["test", "-f", "/opt/k8s-learning-lab/provisioned"], timeout=20)
+        if marker.returncode != 0:
+            write_setup("provisioning", 3, 6, "Installing Kubernetes 1.37.4",
+                        "First-boot provisioning runs inside the VM (this can take a while)")
+            remaining = max(120, int(timeout - (time.monotonic() - started)))
+            proc = self.run(["bash", "/lab/setup/provision.sh"], timeout=remaining, sudo=True)
+            if proc.returncode != 0:
+                raise BackendError((proc.stderr or proc.stdout).strip()[-2000:]
+                                   or "provision.sh failed")
+        self.wait_cluster_ready(
+            timeout=max(120, int(timeout - (time.monotonic() - started))))
+        clear_setup()
+
+    def ensure_running(self, timeout: int = 1800) -> None:
+        """Run ``lab.sh up`` (as the Lima backend does) for server-triggered Starts."""
+        try:
+            proc = subprocess.run(
+                [str(ROOT / "lab.sh"), "up"], cwd=str(ROOT), text=True,
+                capture_output=True, timeout=timeout,
+                env={**os.environ, "K8S_LAB_PLATFORM": "kvm"},
+            )
+        except subprocess.TimeoutExpired:
+            raise BackendTimeout("Starting the lab VM timed out after 15 minutes")
+        if proc.returncode != 0:
+            raise BackendError((proc.stderr or proc.stdout)[-2000:])
 
     # -- desktop / noVNC ---------------------------------------------------
     def close_desktop_tunnel(self) -> None:

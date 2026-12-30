@@ -15,7 +15,7 @@
         if (frame.getAttribute("src") !== url) frame.setAttribute("src", url);
       });
     }
-    if (config.platform && config.platform !== "lima") {
+    if (config.platform === "openshift") {
       var label = document.getElementById("consoleLabel");
       if (label) label.textContent = "OPENSHIFT CLUSTER";
       var endpoint = document.getElementById("consoleEndpoint");
