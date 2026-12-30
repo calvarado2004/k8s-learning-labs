@@ -128,3 +128,6 @@ NAT network `default` (192.168.124.0/24); Ubuntu 24.04 cloud image; KVM domain
   `virsh vol-list default | grep k8s-learning-lab` lists base, overlay, seed.
 
 Screenshots: `docs/linux-kvm-launcher.png`, `docs/linux-kvm-simulator.png`.
+
+- Laptop quick suite: `75 passed, 11 skipped` after adding `httpx` to
+  `requirements-dev.txt` (Starlette TestClient needs it on a fresh venv).
