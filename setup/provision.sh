@@ -79,7 +79,7 @@ sed -ri '/\sswap\s/s/^([^#])/#\1/' /etc/fstab || true
 log "Installing Docker Engine and containerd"
 install -m 0755 -d /etc/apt/keyrings
 if [[ ! -s /etc/apt/keyrings/docker.gpg ]]; then
-  curl -fsSL https://download.docker.com/linux/ubuntu/gpg \
+  curl -fsSL --retry 8 --retry-delay 5 --retry-all-errors --connect-timeout 20 https://download.docker.com/linux/ubuntu/gpg \
     | gpg --dearmor --yes -o /etc/apt/keyrings/docker.gpg
   chmod a+r /etc/apt/keyrings/docker.gpg
 fi
@@ -91,7 +91,7 @@ fi
 
 log "Adding the Kubernetes v1.37 package repository"
 if [[ ! -s /etc/apt/keyrings/kubernetes-apt-keyring.gpg ]]; then
-  curl -fsSL https://pkgs.k8s.io/core:/stable:/v1.37/deb/Release.key \
+  curl -fsSL --retry 8 --retry-delay 5 --retry-all-errors --connect-timeout 20 https://pkgs.k8s.io/core:/stable:/v1.37/deb/Release.key \
     | gpg --dearmor --yes -o /etc/apt/keyrings/kubernetes-apt-keyring.gpg
   chmod a+r /etc/apt/keyrings/kubernetes-apt-keyring.gpg
 fi

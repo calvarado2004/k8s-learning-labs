@@ -18,7 +18,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # The candidate worker is installed with kubeadm 1.37 but kubelet/kubectl 1.36,
 # so the learner performs the update themselves.
 RUN install -m 0755 -d /etc/apt/keyrings \
- && curl -fsSL https://pkgs.k8s.io/core:/stable:/v1.37/deb/Release.key \
+ && curl -fsSL --retry 8 --retry-delay 5 --retry-all-errors --connect-timeout 20 https://pkgs.k8s.io/core:/stable:/v1.37/deb/Release.key \
       | gpg --dearmor --yes -o /etc/apt/keyrings/kubernetes-apt-keyring.gpg \
  && printf '%s\n' \
       'deb [signed-by=/etc/apt/keyrings/kubernetes-apt-keyring.gpg] https://pkgs.k8s.io/core:/stable:/v1.37/deb/ /' \
@@ -26,7 +26,7 @@ RUN install -m 0755 -d /etc/apt/keyrings \
  && printf '%s\n' \
       'deb [signed-by=/etc/apt/keyrings/kubernetes-apt-keyring.gpg] https://pkgs.k8s.io/core:/stable:/v1.36/deb/ /' \
       > /etc/apt/sources.list.d/kubernetes-v136.list \
- && curl -fsSL https://download.docker.com/linux/ubuntu/gpg \
+ && curl -fsSL --retry 8 --retry-delay 5 --retry-all-errors --connect-timeout 20 https://download.docker.com/linux/ubuntu/gpg \
       | gpg --dearmor --yes -o /etc/apt/keyrings/docker.gpg \
  && printf '%s\n' \
       "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/ubuntu noble stable" \

@@ -22,7 +22,7 @@ K8s Learning Labs is a local exam-practice workstation. Pick a track on the laun
 
 ## Start it
 
-Requirements: macOS on Apple silicon with Lima, Python 3.9+, plus Google Chrome only if you run the browser smoke tests. The checked-in `.tools/` and `.venv/` are local, gitignored helpers.
+Requirements: macOS on Apple silicon with Lima (the original local flow) **or** an OpenShift cluster with OpenShift Virtualization and the `oc` CLI (the Linux/KubeVirt flow), Python 3.9+, plus Google Chrome only if you run the browser smoke tests. The checked-in `.tools/` and `.venv/` are local, gitignored helpers.
 
 ```bash
 cd ~/k8s-learning-labs
@@ -41,6 +41,29 @@ The first `up` takes several minutes: it creates a 4 vCPU / 8 GiB / 50 GiB Lima 
 | VM | Lima `k8s-learning-lab`; repo mounted read-only at `/lab` |
 
 `./lab.sh down` stops the web server and VM without deleting the disk, cluster or progress. `./lab.sh up` brings it back. `./lab.sh destroy` deletes the VM (confirmation required; `--yes` for scripts). `./lab.sh recreate cks` validates the manifest, rebuilds the VM from zero and seeds that track. `./lab.sh status` and `./lab.sh url` give quick answers; `./lab.sh help` lists every command.
+
+## Linux on OpenShift Virtualization (KubeVirt)
+
+On Linux the web UI runs in OpenShift and the lab VM is a KubeVirt
+`VirtualMachine` created from the `k8s-learning-lab-vm` OpenShift Template
+(Ubuntu cloud image, cloud-init bootstrap, SSH/noVNC Services, OpenShift Routes).
+
+```bash
+git clone https://github.com/calvarado2004/k8s-learning-labs.git
+cd k8s-learning-labs && git checkout linux-kubevirt
+oc login ...                               # cluster access that can create a project
+./deploy/openshift/deploy.sh               # RBAC, state PVC, image build, Deployment, Routes, VM Template
+./lab.sh up                                # boots the KubeVirt VM and provisions CKAD (15-25 min first boot)
+./lab.sh url                               # print the web Route URL
+```
+
+`lab.sh` auto-selects the platform: macOS → Lima, Linux → OpenShift (override
+with `K8S_LAB_PLATFORM=lima|openshift`). The same lifecycle commands work on
+both platforms: `up`, `down`, `status`, `switch`, `reset`, `check`, `ssh`,
+`recreate` and `destroy`. VM start/stop uses `virtctl`; the VM is exposed with
+Kubernetes Services and browser access goes through OpenShift Routes. See
+[OpenShift / KubeVirt](docs/OPENSHIFT.md) for the architecture, Template
+parameters, storage requirements and troubleshooting.
 
 ## What is inside
 
@@ -127,6 +150,7 @@ See [Verification](docs/VERIFICATION.md) for the latest exact results. The **qui
 ```
 lab.sh, webui.sh              host lifecycle and web-only CLI (Bash, .sh extensions required)
 app/server.py                  FastAPI API, state/timer, launch/stop/destroy transitions
+app/backends.py                Lima (macOS) and OpenShift/KubeVirt VM backends
 app/validators.py              CKAD validators + shared kubectl/Checks helpers
 app/cka_validators.py          CKA validators
 app/cks_validators.py          CKS validators
@@ -147,8 +171,10 @@ tools/curriculum_*.py          authored source-of-truth for the 51 exercises
 tools/build_curriculum.py      regenerates scenarios, blueprint, solution docs and answer scripts
 tools/lab_iac.py               manifest validator
 infra/labs/*.yaml              LabEnvironment manifests
+deploy/openshift/              OpenShift: VM Template, Dockerfile/BuildConfig, RBAC, Deployment, Routes, deploy.sh
 manifests/upstream/            community manifests + Gateway API CRDs (see third-party notices)
 docs/                          architecture, testing, provenance, curriculum, solutions, screenshots
+docs/OPENSHIFT.md              Linux/OpenShift Virtualization architecture and operations
 tests/                         quick unit/integration, browser smokes and opt-in live grading E2E
 THIRD_PARTY_NOTICES.md         third-party license boundaries (font, xterm, upstream manifests)
 LICENSE                        MIT for original project content

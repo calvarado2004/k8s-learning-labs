@@ -5,6 +5,9 @@ and fake seed/start/stop boundaries. No real Lima VM is touched.
 """
 from __future__ import annotations
 
+import json
+import types
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -220,3 +223,17 @@ def test_destroying_an_inactive_lab_is_rejected(client, server_env):
 def test_unknown_lab_is_404(client):
     assert client.post("/api/labs/nope/stop").status_code == 404
     assert client.get("/api/labs/nope/scenarios").status_code == 404
+
+
+def test_openshift_activation_uses_a_heartbeat_stream(client, server_env, monkeypatch):
+    """The OpenShift router drops idle POSTs; activation streams whitespace padding."""
+    srv = server_env.srv
+    monkeypatch.setattr(srv, "get_backend", lambda: types.SimpleNamespace(name="openshift"))
+
+    response = client.post("/api/labs/cka/activate")
+    assert response.status_code == 200
+    assert response.text.startswith(" ")
+    payload = json.loads(response.text)
+    assert payload["ok"] is True
+    assert server_env.fake.seeds == ["cka"]
+    assert srv.get_active_lab() == "cka"

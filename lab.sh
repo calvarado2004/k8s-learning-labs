@@ -6,10 +6,29 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT"
 
 LIMA_VERSION="2.3.2"
-VM_NAME="k8s-learning-lab"
+VM_NAME="${K8S_LAB_VM:-k8s-learning-lab}"
 PORT="${K8S_LAB_PORT:-8877}"
 NOVNC_HOST_PORT="${K8S_LAB_NOVNC_PORT:-16082}"
-URL="http://127.0.0.1:${PORT}"
+NAMESPACE="${K8S_LAB_NAMESPACE:-k8s-learning-labs}"
+PLATFORM="${K8S_LAB_PLATFORM:-}"
+if [[ -z "$PLATFORM" ]]; then
+  if [[ "$(uname -s)" == "Linux" ]]; then PLATFORM=openshift; else PLATFORM=lima; fi
+fi
+case "$PLATFORM" in
+  openshift|kubevirt)
+    PLATFORM=openshift
+    URL="${K8S_LAB_URL:-$(oc get route k8s-learning-lab -n "$NAMESPACE" -o jsonpath='https://{.spec.host}' 2>/dev/null || true)}"
+    CURL_OPTS=(-kfsS)
+    ;;
+  lima)
+    URL="http://127.0.0.1:${PORT}"
+    CURL_OPTS=(-fsS)
+    ;;
+  *)
+    printf 'Unknown K8S_LAB_PLATFORM=%s (use lima or openshift)\n' "$PLATFORM" >&2
+    exit 1
+    ;;
+esac
 LIMACTL="$ROOT/.tools/bin/limactl"
 RUN_DIR="$ROOT/.run"
 STATE_DIR="$ROOT/.state"
@@ -83,7 +102,7 @@ ensure_lima() {
   local archive="lima-${LIMA_VERSION}-Darwin-arm64.tar.gz"
   local base="https://github.com/lima-vm/lima/releases/download/v${LIMA_VERSION}"
   curl -fL --retry 3 -o "$ROOT/.tools/downloads/$archive" "$base/$archive"
-  curl -fsSL --retry 3 -o "$ROOT/.tools/downloads/SHA256SUMS.lima" "$base/SHA256SUMS"
+  curl "${CURL_OPTS[@]}"L --retry 3 -o "$ROOT/.tools/downloads/SHA256SUMS.lima" "$base/SHA256SUMS"
   local expected actual
   expected=$(awk -v n="$archive" '$2==n {print $1}' "$ROOT/.tools/downloads/SHA256SUMS.lima")
   actual=$(shasum -a 256 "$ROOT/.tools/downloads/$archive" | awk '{print $1}')
@@ -110,8 +129,28 @@ web_pid() {
   local pid; pid=$(cat "$RUN_DIR/web.pid")
   [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null && printf '%s\n' "$pid"
 }
-web_up() { curl -fsS --max-time 2 "$URL/api/health" >/dev/null 2>&1; }
+web_up() { [[ -n "$URL" ]] && curl "${CURL_OPTS[@]}" --max-time 2 "$URL/api/health" >/dev/null 2>&1; }
+
+require_openshift() {
+  command -v oc >/dev/null 2>&1 || fail "the OpenShift CLI (oc) is required for K8S_LAB_PLATFORM=openshift"
+  oc whoami >/dev/null 2>&1 || fail "not logged in to OpenShift (run oc login)"
+}
+oc_web_url() { oc get route k8s-learning-lab -n "$NAMESPACE" -o jsonpath='https://{.spec.host}' 2>/dev/null || true; }
+oc_web_pod() {
+  oc get pods -n "$NAMESPACE" -l app=k8s-learning-lab-web --field-selector=status.phase=Running \
+    -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || true
+}
+
 active_lab_id() {
+  if [[ "$PLATFORM" == "openshift" ]]; then
+    local value=""
+    if [[ -n "$URL" ]]; then
+      value=$(curl "${CURL_OPTS[@]}" --max-time 10 "$URL/api/labs" 2>/dev/null | \
+        /usr/bin/python3 -c 'import json,sys; print(json.load(sys.stdin).get("active",""))' 2>/dev/null || true)
+    fi
+    printf '%s\n' "${value:-ckad}"
+    return
+  fi
   if [[ -f "$STATE_DIR/active-lab.txt" ]]; then
     cat "$STATE_DIR/active-lab.txt"
   elif vm_exists && vm_running; then
@@ -150,6 +189,19 @@ wait_for_startup_settle() {
 }
 
 start_web() {
+  if [[ "$PLATFORM" == "openshift" ]]; then
+    require_openshift
+    URL="${URL:-$(oc_web_url)}"
+    [[ -n "$URL" ]] || fail "No k8s-learning-lab Route in $NAMESPACE; run deploy/openshift/deploy.sh"
+    if web_up; then say "Web UI already running: $URL"; return; fi
+    say "Scaling the OpenShift web Deployment up"
+    oc scale deployment/k8s-learning-lab-web -n "$NAMESPACE" --replicas=1 >/dev/null || fail "Could not scale the web Deployment"
+    for _ in $(seq 1 60); do
+      if web_up; then say "Web UI ready: $URL"; return; fi
+      sleep 2
+    done
+    fail "The OpenShift web Deployment did not become ready"
+  fi
   mkdir -p "$RUN_DIR" "$STATE_DIR"
   if web_up; then
     say "Web UI already running: $URL"
@@ -170,7 +222,26 @@ start_web() {
   fail "The web UI did not start"
 }
 
+cmd_up_openshift() {
+  require_openshift
+  if ! oc get deployment k8s-learning-lab-web -n "$NAMESPACE" >/dev/null 2>&1; then
+    say "First run: deploying the web UI and the KubeVirt VM template on OpenShift"
+    "$ROOT/deploy/openshift/deploy.sh"
+  fi
+  start_web
+  local lab rc=0
+  lab=$(active_lab_id)
+  say "Activating $(upper "$lab") 2026 through the web UI (KubeVirt VM + cluster seed)"
+  curl "${CURL_OPTS[@]}" --max-time 2400 -X POST "$URL/api/labs/$lab/activate" >/dev/null || rc=$?
+  (( rc == 0 )) || fail "Activation failed; inspect: oc logs deployment/k8s-learning-lab-web -n $NAMESPACE"
+  local novnc_host
+  novnc_host=$(oc get route k8s-learning-lab-novnc -n "$NAMESPACE" -o jsonpath='{.spec.host}' 2>/dev/null || true)
+  printf '\n  K8s Learning Labs is ready\n  UI:       %s\n  noVNC:    https://%s/vnc.html\n  Active:   %s 2026\n  VM:       %s (KubeVirt, namespace %s)\n  SSH:      %s ssh\n\n' \
+    "$URL" "$novnc_host" "$(upper "$lab")" "$VM_NAME" "$NAMESPACE" "$ROOT/lab.sh"
+}
+
 cmd_up() {
+  if [[ "$PLATFORM" == "openshift" ]]; then cmd_up_openshift "$@"; return; fi
   ensure_arch
   ensure_lima
   ensure_venv
@@ -231,6 +302,12 @@ cmd_up() {
 }
 
 stop_web() {
+  if [[ "$PLATFORM" == "openshift" ]]; then
+    require_openshift
+    oc scale deployment/k8s-learning-lab-web -n "$NAMESPACE" --replicas=0 >/dev/null 2>&1 || true
+    say "Scaled the OpenShift web Deployment to zero"
+    return
+  fi
   if [[ -f "$RUN_DIR/web.pid" ]]; then
     local pid
     pid=$(cat "$RUN_DIR/web.pid" 2>/dev/null || true)
@@ -252,6 +329,23 @@ stop_web() {
 
 cmd_web() {
   local action="${1:-status}"
+  if [[ "$PLATFORM" == "openshift" ]]; then
+    case "$action" in
+      start) require_openshift; start_web ;;
+      stop) require_openshift; stop_web ;;
+      restart) require_openshift; stop_web; start_web ;;
+      status)
+        require_openshift
+        URL="${URL:-$(oc_web_url)}"
+        oc get deployment k8s-learning-lab-web -n "$NAMESPACE" 2>&1 | tail -2
+        if web_up; then printf 'Web UI: %s (running)\n' "$URL"; else printf 'Web UI: %s (not running)\n' "${URL:-not deployed}"; fi
+        ;;
+      logs) require_openshift; oc logs deployment/k8s-learning-lab-web -n "$NAMESPACE" --tail=80 ;;
+      help|-h|--help) printf 'Usage: ./webui.sh [start|stop|restart|status|logs]\n' ;;
+      *) fail "Usage: ./webui.sh [start|stop|restart|status|logs]" ;;
+    esac
+    return
+  fi
   case "$action" in
     start) ensure_venv; start_web ;;
     stop) stop_web ;;
@@ -304,6 +398,25 @@ stop_desktop_tunnel() {
 }
 
 cmd_down() {
+  if [[ "$PLATFORM" == "openshift" ]]; then
+    require_openshift
+    URL="${URL:-$(oc_web_url)}"
+    local stopped=0 lab
+    if [[ -n "$URL" ]] && web_up; then
+      lab=$(active_lab_id)
+      if curl "${CURL_OPTS[@]}" --max-time 300 -X POST "$URL/api/labs/$lab/stop" >/dev/null 2>&1; then stopped=1; fi
+    fi
+    if (( stopped == 0 )) && oc get vm "$VM_NAME" -n "$NAMESPACE" >/dev/null 2>&1; then
+      oc patch vm "$VM_NAME" -n "$NAMESPACE" --type merge -p '{"spec":{"runStrategy":"Halted"}}' >/dev/null 2>&1 && stopped=1
+    fi
+    stop_web
+    if (( stopped == 1 )); then
+      say "Stopped the KubeVirt VM and scaled the web UI to zero (disk, cluster and progress are preserved)"
+    else
+      say "No running lab VM was found; the web UI is scaled to zero"
+    fi
+    return
+  fi
   setup_clear
   stop_desktop_tunnel
   stop_web
@@ -319,6 +432,27 @@ cmd_down() {
 }
 
 cmd_status() {
+  if [[ "$PLATFORM" == "openshift" ]]; then
+    require_openshift
+    URL="${URL:-$(oc_web_url)}"
+    printf 'Platform:  OpenShift Virtualization (KubeVirt)\n'
+    printf 'Project:   %s\n' "$NAMESPACE"
+    printf 'VM:        '
+    oc get vm "$VM_NAME" -n "$NAMESPACE" --no-headers 2>/dev/null || printf 'not created\n'
+    printf 'Web UI:    '
+    if [[ -n "$URL" ]] && web_up; then
+      printf '%s (running)\n' "$URL"
+      printf 'Cluster:   '
+      curl "${CURL_OPTS[@]}" --max-time 5 "$URL/api/health" | /usr/bin/python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("version") or d.get("cluster"), "\u2014", d.get("detail",""))' 2>/dev/null || echo unavailable
+      printf 'Active:    '
+      curl "${CURL_OPTS[@]}" --max-time 5 "$URL/api/labs" | /usr/bin/python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("active","unknown").upper())' 2>/dev/null || echo unknown
+    else
+      printf '%s (not running)\n' "${URL:-not deployed}"
+    fi
+    printf 'noVNC:     %s\n' "$(oc get route k8s-learning-lab-novnc -n "$NAMESPACE" -o jsonpath='{.spec.host}' 2>/dev/null || true)"
+    printf 'Template:  %s (namespace %s)\n' k8s-learning-lab-vm "$NAMESPACE"
+    return
+  fi
   printf 'Lab:       %s\n' "$ROOT"
   if [[ -x "$LIMACTL" ]]; then
     printf 'Lima:      %s\n' "$("$LIMACTL" --version)"
@@ -333,9 +467,9 @@ cmd_status() {
   if web_up; then
     printf 'Web UI:    %s (running)\n' "$URL"
     printf 'Cluster:   '
-    curl -fsS --max-time 5 "$URL/api/health" | /usr/bin/python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("version") or d.get("cluster"), "—", d.get("detail",""))' 2>/dev/null || echo unavailable
+    curl "${CURL_OPTS[@]}" --max-time 5 "$URL/api/health" | /usr/bin/python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("version") or d.get("cluster"), "—", d.get("detail",""))' 2>/dev/null || echo unavailable
     printf 'Active:    '
-    curl -fsS --max-time 5 "$URL/api/labs" | /usr/bin/python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("active","unknown").upper())' 2>/dev/null || echo unknown
+    curl "${CURL_OPTS[@]}" --max-time 5 "$URL/api/labs" | /usr/bin/python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("active","unknown").upper())' 2>/dev/null || echo unknown
   else
     printf 'Web UI:    not running\n'
   fi
@@ -350,17 +484,49 @@ cmd_status() {
 cmd_switch() {
   local target="${1:-}"
   [[ "$target" == "ckad" || "$target" == "cka" || "$target" == "cks" ]] || fail "Usage: ./lab.sh switch <ckad|cka|cks>"
+  if [[ "$PLATFORM" == "openshift" ]]; then
+    require_openshift
+    URL="${URL:-$(oc_web_url)}"
+    [[ -n "$URL" ]] || fail "The web Route is not available; run deploy/openshift/deploy.sh"
+    if ! web_up; then start_web; fi
+    say "Switching the active lab to $(upper "$target") 2026 (reseeds the cluster)"
+    local result
+    result=$(curl "${CURL_OPTS[@]}" --max-time 900 -X POST "$URL/api/labs/$target/activate") || \
+      fail "Lab switch failed; inspect: oc logs deployment/k8s-learning-lab-web -n $NAMESPACE"
+    printf '%s' "$result" | /usr/bin/python3 -c 'import json,sys; d=json.load(sys.stdin); print("Active lab:", (d.get("lab") or "").upper() or "unchanged")'
+    printf 'Open: %s/lab/%s\n' "$URL" "$target"
+    return
+  fi
   ensure_lima
   if ! vm_running; then fail "The VM is stopped. Run ./lab.sh up first."; fi
   if ! web_up; then start_web; fi
   say "Switching the active lab to $(upper "$target") 2026 (reseeds the cluster)"
   local result
-  result=$(curl -fsS --max-time 900 -X POST "$URL/api/labs/$target/activate") || fail "Lab switch failed; inspect the web UI or .run/web.log"
+  result=$(curl "${CURL_OPTS[@]}" --max-time 900 -X POST "$URL/api/labs/$target/activate") || fail "Lab switch failed; inspect the web UI or .run/web.log"
   printf '%s' "$result" | /usr/bin/python3 -c 'import json,sys; d=json.load(sys.stdin); print("Active lab:", (d.get("lab") or "").upper() or "unchanged")'
   printf 'Open: %s/lab/%s\n' "$URL" "$target"
 }
 
 cmd_reset() {
+  if [[ "$PLATFORM" == "openshift" ]]; then
+    require_openshift
+    URL="${URL:-$(oc_web_url)}"
+    [[ -n "$URL" ]] || fail "The web Route is not available; run deploy/openshift/deploy.sh"
+    local target="${1:-$(active_lab_id)}"
+    [[ "$target" == "ckad" || "$target" == "cka" || "$target" == "cks" ]] || fail "Usage: ./lab.sh reset [ckad|cka|cks]"
+    if [[ "$target" != "$(active_lab_id)" ]]; then
+      say "$target is not active; switching to it also reseeds the cluster"
+      cmd_switch "$target"
+      return
+    fi
+    if ! web_up; then start_web; fi
+    say "Resetting the $(upper "$target") lab, /course, Docker state and exam timer"
+    local result
+    result=$(curl "${CURL_OPTS[@]}" --max-time 900 -X POST "$URL/api/labs/$target/reset") || \
+      fail "Reset failed (see the web UI toast or: oc logs deployment/k8s-learning-lab-web -n $NAMESPACE)"
+    printf '%s' "$result" | /usr/bin/python3 -c 'import json,sys; d=json.load(sys.stdin); print("Reset complete:", d.get("ok"))'
+    return
+  fi
   ensure_lima
   if ! vm_running; then fail "The VM is stopped. Run ./lab.sh up first."; fi
   local target="${1:-}"
@@ -376,7 +542,7 @@ cmd_reset() {
   if web_up; then
     say "Resetting the $(upper "$target") lab, /course, Docker state and exam timer"
     local result
-    result=$(curl -fsS --max-time 900 -X POST "$URL/api/labs/$target/reset") || fail "Reset failed (see the web UI toast or .run/web.log)"
+    result=$(curl "${CURL_OPTS[@]}" --max-time 900 -X POST "$URL/api/labs/$target/reset") || fail "Reset failed (see the web UI toast or .run/web.log)"
     printf '%s' "$result" | /usr/bin/python3 -c 'import json,sys; d=json.load(sys.stdin); print("Reset complete:", d.get("ok"))'
   else
     say "Resetting the $(upper "$target") lab (web UI not running)"
@@ -388,6 +554,23 @@ cmd_reset() {
 }
 
 cmd_check() {
+  if [[ "$PLATFORM" == "openshift" ]]; then
+    require_openshift
+    URL="${URL:-$(oc_web_url)}"
+    [[ -n "$URL" ]] || fail "The web Route is not available; run deploy/openshift/deploy.sh"
+    local n="${1:-}" lab
+    lab=$(active_lab_id)
+    if [[ -z "$n" || "$n" == "all" ]]; then
+      say "Checking all 17 scenarios"
+      curl "${CURL_OPTS[@]}" --max-time 900 -X POST "$URL/api/labs/$lab/check-all" | \
+        /usr/bin/python3 -c 'import json,sys; d=json.load(sys.stdin); print("%s/%s scenarios passing" % (d.get("passed", 0), d.get("total", 17))); [print("  Q%s: %s \u2014 %s" % (k, "PASS" if v.get("passed") else "fail", v.get("summary", ""))) for k, v in sorted(d.get("results", {}).items(), key=lambda x: int(x[0]))]'
+    elif [[ "$n" =~ ^([1-9]|1[0-7])$ ]]; then
+      curl "${CURL_OPTS[@]}" --max-time 180 -X POST "$URL/api/labs/$lab/check/$n" | /usr/bin/python3 -m json.tool
+    else
+      fail "Usage: ./lab.sh check [1-17|all]"
+    fi
+    return
+  fi
   ensure_lima
   if ! vm_running; then fail "The VM is stopped. Run ./lab.sh up first."; fi
   local n="${1:-}"
@@ -397,7 +580,7 @@ cmd_check() {
   if [[ -z "$n" || "$n" == "all" ]]; then
     if web_up; then
       say "Checking all 17 scenarios"
-      curl -fsS --max-time 240 -X POST "$URL/api/check-all" | /usr/bin/python3 -c 'import json,sys; d=json.load(sys.stdin); print("%s/%s scenarios passing" % (d.get("passed", 0), d.get("total", 17))); [print("  Q%s: %s — %s" % (k, "PASS" if v.get("passed") else "fail", v.get("summary", ""))) for k, v in sorted(d.get("results", {}).items(), key=lambda x: int(x[0]))]'
+      curl "${CURL_OPTS[@]}" --max-time 240 -X POST "$URL/api/check-all" | /usr/bin/python3 -c 'import json,sys; d=json.load(sys.stdin); print("%s/%s scenarios passing" % (d.get("passed", 0), d.get("total", 17))); [print("  Q%s: %s — %s" % (k, "PASS" if v.get("passed") else "fail", v.get("summary", ""))) for k, v in sorted(d.get("results", {}).items(), key=lambda x: int(x[0]))]'
     else
       for i in $(seq 1 17); do "$LIMACTL" shell "$VM_NAME" -- /usr/bin/python3 "$validation_script" "$i" 2>/dev/null | /usr/bin/python3 -c 'import json,sys; d=json.load(sys.stdin); print(("PASS" if d.get("passed") else "fail"), d.get("summary",""))' | sed "s/^/Q$i: /"; done
     fi
@@ -409,6 +592,11 @@ cmd_check() {
 }
 
 cmd_logs() {
+  if [[ "$PLATFORM" == "openshift" ]]; then
+    require_openshift
+    oc logs deployment/k8s-learning-lab-web -n "$NAMESPACE" --tail=80
+    return
+  fi
   if web_up; then tail -n 80 "$RUN_DIR/web.log"; else fail "The web UI is not running"; fi
 }
 
@@ -449,7 +637,7 @@ confirm_destroy() {
   local action="$1" target="$2"
   if [[ "${ASSUME_YES:-0}" == "1" ]]; then return; fi
   [[ -t 0 ]] || fail "Confirmation required: re-run with --yes (destroys all state in the lab VM)."
-  printf '\nThis will DESTROY the Lima VM %s (all labs, cluster data, progress and timer).\n' "$VM_NAME"
+  printf '\nThis will DESTROY the lab VM %s (all labs, cluster data, progress and timer).\n' "$VM_NAME"
   printf 'It will then %s. Source files, manifests and logs on the host are kept.\n' "$action"
   printf 'Type %s to continue: ' "$target"
   local answer
@@ -469,6 +657,20 @@ cmd_destroy() {
   done
   (( ${#rest[@]} == 0 )) || fail "Usage: ./lab.sh destroy [--yes]"
   confirm_destroy "leave no lab VM behind" "DESTROY"
+  if [[ "$PLATFORM" == "openshift" ]]; then
+    require_openshift
+    URL="${URL:-$(oc_web_url)}"
+    local lab
+    lab=$(active_lab_id)
+    if [[ -n "$URL" ]] && web_up; then
+      curl "${CURL_OPTS[@]}" --max-time 600 -X POST "$URL/api/labs/$lab/destroy" >/dev/null || fail "Destroy failed"
+    else
+      oc delete vm "$VM_NAME" -n "$NAMESPACE" --ignore-not-found
+      oc delete secret "$VM_NAME-cloudinit" -n "$NAMESPACE" --ignore-not-found
+    fi
+    say "Deleted the KubeVirt VM. The web UI and VM template remain deployed."
+    return
+  fi
   destroy_lima_environment
   say "Lab environment destroyed. Rebuild one from IaC with: ./lab.sh recreate <ckad|cka|cks>"
 }
@@ -487,6 +689,21 @@ cmd_recreate() {
   local target="${rest[0]:-$(active_lab_id)}"
   [[ "$target" == "ckad" || "$target" == "cka" || "$target" == "cks" ]] || \
     fail "Usage: ./lab.sh recreate <ckad|cka|cks> [--yes]"
+  if [[ "$PLATFORM" == "openshift" ]]; then
+    local lab
+    lab=$(active_lab_id)
+    confirm_destroy "recreate the KubeVirt VM from the OpenShift Template and reseed $(upper "$target") 2026" "$target"
+    require_openshift
+    URL="${URL:-$(oc_web_url)}"
+    [[ -n "$URL" ]] || fail "The web Route is not available; run deploy/openshift/deploy.sh"
+    if ! web_up; then start_web; fi
+    say "Deleting the current KubeVirt VM"
+    curl "${CURL_OPTS[@]}" --max-time 600 -X POST "$URL/api/labs/$lab/destroy" >/dev/null || fail "Destroy failed"
+    say "Deploying $(upper "$target") 2026 from the KubeVirt VM template"
+    curl "${CURL_OPTS[@]}" --max-time 2400 -X POST "$URL/api/labs/$target/activate" >/dev/null || fail "Rebuild failed"
+    say "Recreated $(upper "$target") 2026 from scratch — open $URL"
+    return
+  fi
   ensure_venv
   "$ROOT/.venv/bin/python" "$ROOT/tools/lab_iac.py" validate "$target" >/dev/null || \
     fail "IaC manifest validation failed for $target"
@@ -503,6 +720,23 @@ cmd_recreate() {
 }
 
 cmd_ssh() {
+  if [[ "$PLATFORM" == "openshift" ]]; then
+    require_openshift
+    local pod
+    pod=$(oc_web_pod)
+    [[ -n "$pod" ]] || fail "The web pod is not running; run ./lab.sh up first."
+    local ssh_host="${VM_NAME}-ssh.${NAMESPACE}.svc"
+    if (( $# > 0 )); then
+      oc exec -n "$NAMESPACE" "$pod" -c web -- \
+        ssh -i /etc/k8s-learning-lab/ssh/id_ed25519 -o BatchMode=yes -o StrictHostKeyChecking=no \
+        -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR "candidate@$ssh_host" "bash -lc $(printf '%q' "$*")"
+    else
+      exec oc exec -it -n "$NAMESPACE" "$pod" -c web -- \
+        ssh -tt -i /etc/k8s-learning-lab/ssh/id_ed25519 -o StrictHostKeyChecking=no \
+        -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR "candidate@$ssh_host" bash -l
+    fi
+    return
+  fi
   ensure_lima
   if ! vm_running; then fail "The VM is stopped. Run ./lab.sh up first."; fi
   if (( $# > 0 )); then "$LIMACTL" shell "$VM_NAME" -- bash -lc "$*"; else exec "$LIMACTL" shell "$VM_NAME" -- bash -l; fi
@@ -530,6 +764,9 @@ Usage: ./lab.sh <command> [args]
   web <action>   Control only the web UI: start, stop, restart, status, logs
   help           Show this help
 
+Platform: $PLATFORM ($(uname -s)). On Linux the lab VM is a KubeVirt VirtualMachine on
+OpenShift and the web UI runs as a Deployment behind an OpenShift Route. On macOS
+the original Lima VM flow is used unchanged. Force either with K8S_LAB_PLATFORM.
 Web UI: $URL
 EOF
 }

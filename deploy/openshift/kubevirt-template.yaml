@@ -63,6 +63,7 @@ objects:
             gecos: K8s Learning Labs candidate
             shell: /bin/bash
             groups: [adm, sudo]
+            sudo: ALL=(ALL) NOPASSWD:ALL
             lock_passwd: true
             ssh_authorized_keys:
               - ${SSH_PUBKEY}

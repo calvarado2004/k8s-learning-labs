@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.responses import FileResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -49,6 +49,7 @@ SEED_PATHS = {
 
 app = FastAPI(title="K8s Learning Labs", docs_url=None, redoc_url=None)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
+
 
 _state_lock = threading.Lock()
 _transition_lock = threading.Lock()
@@ -418,13 +419,51 @@ def lab_scenarios(lab_id: str) -> Any:
         raise HTTPException(status_code=404, detail=str(exc))
 
 
+def _stream_json(work) -> StreamingResponse:
+    """Run a blocking request off-thread while padding the body with whitespace.
+
+    The OpenShift router drops an idle POST after ~30 seconds.  A lab switch,
+    reset, VM stop or check-all can take minutes, so the response starts
+    immediately with spaces (valid JSON padding) and emits another space every
+    10 seconds until ``work`` returns.  The browser's ``response.json()`` still
+    parses the final activation payload.
+    """
+    box: dict[str, Any] = {}
+
+    def worker() -> None:
+        try:
+            box["result"] = work()
+        except HTTPException as exc:
+            box["error"] = exc.detail
+        except Exception as exc:  # surface a readable payload instead of a dropped stream
+            box["error"] = f"{type(exc).__name__}: {exc}"
+
+    def body():
+        thread = threading.Thread(target=worker, name="lab-request", daemon=True)
+        thread.start()
+        yield " "
+        while thread.is_alive():
+            thread.join(10)
+            if thread.is_alive():
+                yield " "
+        if "result" in box:
+            yield json.dumps(box["result"])
+        else:
+            detail = str(box.get("error") or "request failed")[-2000:]
+            yield json.dumps({"ok": False, "detail": detail})
+
+    return StreamingResponse(body(), media_type="application/json")
+
+
 @app.post("/api/labs/{lab_id}/activate")
-def lab_activate(lab_id: str) -> dict[str, Any]:
+def lab_activate(lab_id: str) -> Any:
+    if get_backend().name == "openshift":
+        require_lab(lab_id)  # keep the 404 before the stream starts
+        return _stream_json(lambda: activate_lab(lab_id))
     return activate_lab(lab_id)
 
 
-@app.post("/api/labs/{lab_id}/stop")
-def lab_stop(lab_id: str) -> dict[str, Any]:
+def _lab_stop_sync(lab_id: str) -> dict[str, Any]:
     """Shut down the shared lab VM while preserving its disk, score and timer."""
     require_active(lab_id)
     with _transition_lock:
@@ -451,8 +490,14 @@ def lab_stop(lab_id: str) -> dict[str, Any]:
         return {"ok": True, "lab": lab_id, "state": public, "vmState": vm_state()}
 
 
-@app.post("/api/labs/{lab_id}/destroy")
-def lab_destroy(lab_id: str) -> dict[str, Any]:
+@app.post("/api/labs/{lab_id}/stop")
+def lab_stop(lab_id: str) -> Any:
+    if get_backend().name == "openshift":
+        return _stream_json(lambda: _lab_stop_sync(lab_id))
+    return _lab_stop_sync(lab_id)
+
+
+def _lab_destroy_sync(lab_id: str) -> dict[str, Any]:
     """Delete the current lab VM but keep this launcher running for a redeploy."""
     require_active(lab_id)
     with _transition_lock:
@@ -472,6 +517,13 @@ def lab_destroy(lab_id: str) -> dict[str, Any]:
                     pass
         stop_xfce_tunnel()
         return {"ok": True, "lab": lab_id, "vmExists": vm_exists(), "vmState": vm_state()}
+
+
+@app.post("/api/labs/{lab_id}/destroy")
+def lab_destroy(lab_id: str) -> Any:
+    if get_backend().name == "openshift":
+        return _stream_json(lambda: _lab_destroy_sync(lab_id))
+    return _lab_destroy_sync(lab_id)
 
 
 # --------------------------------------------------------------------------- active lab exam API
@@ -549,8 +601,7 @@ def lab_flag(lab_id: str, number: int, body: FlagBody) -> dict[str, Any]:
         return public_state(state, lab_id)
 
 
-@app.post("/api/labs/{lab_id}/check/{number}")
-def lab_check(lab_id: str, number: int) -> dict[str, Any]:
+def _lab_check_sync(lab_id: str, number: int) -> dict[str, Any]:
     require_active(lab_id)
     if not 1 <= number <= TOTAL:
         raise HTTPException(status_code=404, detail="Unknown scenario")
@@ -562,8 +613,14 @@ def lab_check(lab_id: str, number: int) -> dict[str, Any]:
     return result
 
 
-@app.post("/api/labs/{lab_id}/check-all")
-def lab_check_all(lab_id: str) -> dict[str, Any]:
+@app.post("/api/labs/{lab_id}/check/{number}")
+def lab_check(lab_id: str, number: int) -> Any:
+    if get_backend().name == "openshift":
+        return _stream_json(lambda: _lab_check_sync(lab_id, number))
+    return _lab_check_sync(lab_id, number)
+
+
+def _lab_check_all_sync(lab_id: str) -> dict[str, Any]:
     require_active(lab_id)
     results: dict[str, Any] = {}
     for number in range(1, TOTAL + 1):
@@ -577,8 +634,14 @@ def lab_check_all(lab_id: str) -> dict[str, Any]:
     return {"passed": passed, "total": TOTAL, "pointsEarned": earned, "pointsPossible": TOTAL, "results": results}
 
 
-@app.post("/api/labs/{lab_id}/reset")
-def lab_reset(lab_id: str) -> dict[str, Any]:
+@app.post("/api/labs/{lab_id}/check-all")
+def lab_check_all(lab_id: str) -> Any:
+    if get_backend().name == "openshift":
+        return _stream_json(lambda: _lab_check_all_sync(lab_id))
+    return _lab_check_all_sync(lab_id)
+
+
+def _lab_reset_sync(lab_id: str) -> dict[str, Any]:
     require_active(lab_id)
     with _transition_lock:
         require_active(lab_id)
@@ -599,6 +662,13 @@ def lab_reset(lab_id: str) -> dict[str, Any]:
 @app.get("/api/scenarios")
 def legacy_scenarios() -> Any:
     return lab_scenarios(get_active_lab())
+
+
+@app.post("/api/labs/{lab_id}/reset")
+def lab_reset(lab_id: str) -> Any:
+    if get_backend().name == "openshift":
+        return _stream_json(lambda: _lab_reset_sync(lab_id))
+    return _lab_reset_sync(lab_id)
 
 
 @app.get("/api/state")
@@ -709,11 +779,17 @@ def health() -> dict[str, Any]:
         return {"vm": "stopped", "cluster": "unavailable", "detail": str(exc)[-300:], "activeLab": get_active_lab()}
 
 
-@app.post("/api/vm/start")
-def vm_start() -> dict[str, Any]:
+def _vm_start_sync() -> dict[str, Any]:
     # Reuse activation so a stopped VM resumes and a deleted VM is deployed
     # from scratch and seeded for the selected lab.
     return activate_lab(get_active_lab())
+
+
+@app.post("/api/vm/start")
+def vm_start() -> Any:
+    if get_backend().name == "openshift":
+        return _stream_json(lambda: _vm_start_sync())
+    return _vm_start_sync()
 
 
 # --------------------------------------------------------------------------- terminal
