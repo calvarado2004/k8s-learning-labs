@@ -6,6 +6,7 @@ metadata:
     app: k8s-learning-lab-web
   annotations:
     haproxy.router.openshift.io/timeout: 1h
+    haproxy.router.openshift.io/timeout-tunnel: 1h
 spec:
   to:
     kind: Service
@@ -25,6 +26,7 @@ metadata:
     app: k8s-learning-lab
   annotations:
     haproxy.router.openshift.io/timeout: 1h
+    haproxy.router.openshift.io/timeout-tunnel: 1h
 spec:
   to:
     kind: Service

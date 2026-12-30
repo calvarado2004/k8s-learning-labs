@@ -792,6 +792,98 @@ def vm_start() -> Any:
     return _vm_start_sync()
 
 
+# --------------------------------------------------------------------------- noVNC relay
+def novnc_upstream_url() -> str:
+    override = os.environ.get("K8S_LAB_NOVNC_UPSTREAM", "").strip()
+    if override:
+        return override
+    ns = os.environ.get("K8S_LAB_NAMESPACE") or "k8s-learning-labs"
+    return f"ws://{backends.VM_NAME}-novnc.{ns}.svc.cluster.local:6080/websockify"
+
+
+@app.websocket("/ws/novnc")
+async def ws_novnc(ws: WebSocket) -> None:
+    """Relay noVNC's RFB WebSocket through the web pod.
+
+    The OpenShift router closes an *idle* WebSocket after ~30 s.  noVNC sends
+    nothing while the desktop is static, which caused the iframe to reconnect
+    every 30-60 s.  Uvicorn pings connected WebSocket clients every 20 s (the
+    same mechanism that keeps /ws/terminal alive), so terminating the browser
+    leg here and relaying to the noVNC Service keeps the route tunnel busy.
+    """
+    if get_backend().name != "openshift":
+        await ws.close(code=1008)
+        return
+
+    # noVNC does not request a WebSocket subprotocol; the browser rejects a
+    # response that echoes one the client never offered.
+    requested = [
+        item.strip()
+        for item in (ws.headers.get("sec-websocket-protocol") or "").split(",")
+        if item.strip()
+    ]
+    await ws.accept(subprotocol=requested[0] if requested else None)
+    try:
+        import websockets
+
+        async with websockets.connect(
+            novnc_upstream_url(),
+            subprotocols=requested or None,
+            ping_interval=20,
+            ping_timeout=20,
+            max_size=None,
+        ) as upstream:
+
+            async def client_to_upstream() -> None:
+                while True:
+                    try:
+                        message = await ws.receive()
+                    except WebSocketDisconnect:
+                        return
+                    if message["type"] == "websocket.disconnect":
+                        return
+                    data = message.get("bytes")
+                    if data is not None:
+                        await upstream.send(data)
+                        continue
+                    text = message.get("text")
+                    if text is not None:
+                        await upstream.send(text)
+
+            async def upstream_to_client() -> None:
+                async for data in upstream:
+                    if isinstance(data, bytes):
+                        await ws.send_bytes(data)
+                    else:
+                        await ws.send_text(data)
+
+            tasks = {
+                asyncio.create_task(client_to_upstream()),
+                asyncio.create_task(upstream_to_client()),
+            }
+            done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+            for task in pending:
+                task.cancel()
+            for task in pending:
+                try:
+                    await task
+                except BaseException:
+                    pass
+            for task in done:
+                try:
+                    task.result()
+                except (WebSocketDisconnect, RuntimeError, OSError):
+                    pass
+    except Exception as exc:
+        import traceback
+        traceback.print_exc()
+        print(f"novnc relay error: {type(exc).__name__}: {exc}", flush=True)
+        try:
+            await ws.close(code=1011)
+        except Exception:
+            pass
+
+
 # --------------------------------------------------------------------------- terminal
 async def _terminal_loop(ws: WebSocket) -> None:
     master_fd, slave_fd = pty.openpty()

@@ -143,6 +143,7 @@ def test_novnc_discovers_the_route_host(monkeypatch):
     monkeypatch.setattr(backend, "_clients", lambda: (FakeCustom(), None, None))
     assert backend.novnc_url() == (
         "https://desktop.example/vnc.html?autoconnect=true&resize=remote&reconnect=true"
+        "&host=desktop.example&path=ws/novnc"
     )
 
 

@@ -174,3 +174,39 @@ DataSource.
   Docker MTU from the primary interface automatically (1400 on OVN-Kubernetes),
   so this should only matter for older images. `docker network inspect bridge`
   should show the same MTU as `ip link show` inside the VM.
+
+
+## noVNC reconnects: the /ws/novnc relay
+
+Symptom: the embedded desktop showed _Reconnecting_ every 30–60 seconds, even
+with the desktop idle. The router access log was silent and TigerVNC logged a
+clean client disconnect; in the browser the WebSocket closed with code **1006**
+(abnormal closure, no close frame).
+
+Root cause: an **idle WebSocket is dropped by the OpenShift router after ~30 s**.
+noVNC sends no traffic while the XFCE screen is static (TigerVNC only sends
+framebuffer updates on change). Reproduced with a raw RFB-over-WebSocket client
+that disabled its WebSocket pings: the connection to the noVNC Route died at
+30.2 s, while an identical connection straight to the VM Service stayed open
+90 s. Setting the route's `haproxy.router.openshift.io/timeout-tunnel: 1h`
+(present in `routes.yaml`) and even the cluster-wide
+`IngressController.spec.tuningOptions.clientTimeout: 1h` did not stop it; the
+latter was reverted, so the cluster router settings are back to defaults.
+
+Fix: no longer point the iframe's RFB WebSocket at the router-facing noVNC
+Route. `KubeVirtBackend.novnc_url()` appends
+`&host=<web Route host>&path=ws/novnc` to the page URL (noVNC supports both
+query parameters). The browser loads `vnc.html` from the noVNC Route as before,
+but its WebSocket goes to the web pod's `/ws/novnc` endpoint, which relays the
+RFB stream to `ws://k8s-learning-lab-novnc.<ns>.svc.cluster.local:6080`.
+Uvicorn pings every connected WebSocket client every 20 s (the same mechanism
+that keeps `/ws/terminal` alive), so the browser ↔ router leg is never idle; the
+upstream leg uses the `websockets` library's own 20 s ping. Verified with a
+Playwright idle session: **170 s connected, zero WebSocket closes**. The static
+noVNC Route is still needed for `vnc.html` and the noVNC JavaScript assets.
+
+If you override the URL with `K8S_LAB_NOVNC_URL`, include the `host` and `path`
+parameters (or accept the reconnects); the default discovery builds them from
+the two Routes. The relay needs the `websockets` Python package (added to
+requirements and present via `uvicorn[standard]`) and only runs on the
+`openshift` backend.

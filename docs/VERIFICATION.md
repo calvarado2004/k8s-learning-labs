@@ -79,3 +79,11 @@ Environment: Fedora 44 ThinkStation; OpenShift 4.22.22 (Kubernetes v1.35.9 host 
 Screenshots: `docs/openshift-launcher.png`, `docs/openshift-simulator.png`.
 
 Linux fixes discovered on the real cluster: Docker's default 1500 bridge MTU stalls TLS on the KubeVirt 1400 pod network, so `setup/provision.sh` now sets the Docker MTU from the VM's primary interface; `setup/cks-install.sh` writes the kube-apiserver manifest temp file in the same directory (`/tmp` is tmpfs in the cloud image, `os.replace` returned EXDEV); Helm/Trivy/kube-bench/worker-image downloads select amd64 or arm64 from `uname -m`; cloud-init grants `candidate` passwordless sudo.
+
+
+## noVNC idle-reconnect fix — 2026-12-30
+
+- Reproduced the iframe reconnect: Playwright idle session showed a WebSocket close every 30–60 s; the browser reported close code **1006**. A raw RFB-over-WebSocket test with `ping_interval=None` to the noVNC Route closed at **30.2 s**, while the same connection directly to the `k8s-learning-lab-novnc` Service stayed open 90 s. Route `timeout-tunnel: 1h` and cluster `tuningOptions.clientTimeout: 1h` did not help (clientTimeout reverted to default).
+- Fix: `/ws/novnc` relay in the web pod; `novnc_url()` adds `host=<web Route host>&path=ws/novnc`; uvicorn's 20 s pings keep the browser↔router tunnel alive.
+- After the fix: Playwright idle session on `/lab/ckad` stayed **Connected for 170 s with zero WebSocket closes**; the desktop rendered and the existing Lab Terminal window was interactive; websockify saw only the web-pod relay source (10.130.2.x), not the router.
+- Quick suite after the change: 63 passed, 11 skipped (including the new noVNC upstream-URL test).

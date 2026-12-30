@@ -42,3 +42,17 @@ def test_stream_json_reports_an_error_as_a_readable_payload():
 
     assert response.status_code == 200
     assert json.loads(response.text) == {"ok": False, "detail": "not the active lab"}
+
+
+@pytest.mark.unit
+def test_novnc_upstream_url(monkeypatch):
+    from app import server as srv
+
+    monkeypatch.setenv("K8S_LAB_NOVNC_UPSTREAM", "ws://example.test/websockify")
+    assert srv.novnc_upstream_url() == "ws://example.test/websockify"
+
+    monkeypatch.delenv("K8S_LAB_NOVNC_UPSTREAM")
+    monkeypatch.setenv("K8S_LAB_NAMESPACE", "some-ns")
+    assert srv.novnc_upstream_url() == (
+        "ws://k8s-learning-lab-novnc.some-ns.svc.cluster.local:6080/websockify"
+    )

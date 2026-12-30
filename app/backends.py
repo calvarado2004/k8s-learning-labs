@@ -640,7 +640,20 @@ class KubeVirtBackend:
             host = str((route.get("spec") or {}).get("host") or "")
             if host:
                 scheme = "https" if (route.get("spec") or {}).get("tls") else "http"
-                return f"{scheme}://{host}/{DEFAULT_NOVNC_QUERY}"
+                url = f"{scheme}://{host}/{DEFAULT_NOVNC_QUERY}"
+                try:
+                    web_route = custom.get_namespaced_custom_object(
+                        self.ROUTE_GROUP, self.ROUTE_VERSION, self.namespace,
+                        self.ROUTE_PLURAL, "k8s-learning-lab")
+                    web_host = str((web_route.get("spec") or {}).get("host") or "")
+                except Exception:
+                    web_host = ""
+                if web_host:
+                    # Route the RFB WebSocket through the web pod's /ws/novnc
+                    # relay, where uvicorn's 20 s pings keep the router tunnel
+                    # from being dropped while the desktop is idle.
+                    url += f"&host={web_host}&path=ws/novnc"
+                return url
         except Exception:
             pass
         return ""

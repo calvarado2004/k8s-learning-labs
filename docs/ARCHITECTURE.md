@@ -47,8 +47,12 @@ both platforms. Because the OpenShift router closes an idle connection after
 ~30 s, long POST handlers (activate, stop, destroy, reset, check, check-all)
 return a `StreamingResponse` that starts with a space and emits another space
 every 10 s while a worker thread does the real work; whitespace is valid JSON
-padding. `docs/OPENSHIFT.md` documents storage, Template parameters and
-troubleshooting.
+padding. The same router idle timeout cuts idle WebSockets, and noVNC sends
+nothing while the desktop is static, so the noVNC page URL carries
+`host=<web Route host>&path=ws/novnc`; the browser's RFB stream is relayed by
+the web pod's `/ws/novnc` endpoint (`app/server.py`) to the noVNC Service, and
+uvicorn's 20 s WebSocket pings keep the router tunnel alive. `docs/OPENSHIFT.md`
+documents storage, Template parameters and troubleshooting.
 
 ## Components
 
