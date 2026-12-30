@@ -71,7 +71,9 @@ while IFS= read -r path; do
   run_x xfconf-query -c xfce4-desktop -p "${path%/last-image}/image-style" -s 5 >/dev/null 2>&1 || true
   run_x xfconf-query -c xfce4-desktop -p "${path%/last-image}/color-style" -s 0 >/dev/null 2>&1 || true
 done < <(run_x xfconf-query -c xfce4-desktop -l 2>/dev/null | grep '/last-image$' || true)
-run_x xfdesktop --reload >/dev/null 2>&1 || true
+# On some KVM guests xfdesktop --reload hangs waiting on the session bus.
+# It is only a convenience reload; bound it so provisioning cannot stall.
+run_x timeout 15 xfdesktop --reload >/dev/null 2>&1 || true
 
 # Do not blank or suspend the remote desktop.
 run_x xfconf-query -c xfce4-power-manager -p /xfce4-power-manager/dpms-enabled -n -t bool -s false >/dev/null 2>&1 || true
