@@ -6,7 +6,19 @@ K8s Learning Labs is a local exam-practice workstation. Pick a track on the laun
 
 > The questions, solutions, seed resources, validators and tests in this repository were authored for K8s Learning Labs. They are not copies of any exam provider's questions. The exercise domains are mapped to the publicly published Linux Foundation/CNCF certification competencies (see [Curriculum blueprint](docs/CURRICULUM.md)).
 
+## Reference images
+
+**Launcher — choose a track and open its exam room.**
+
 ![K8s Learning Labs launcher](docs/launcher.png)
+
+**Simulator — CKS exercise pane with the embedded live XFCE desktop.**
+
+![CKS simulator with embedded live XFCE desktop](docs/cks-simulator.png)
+
+**Full-window real XFCE desktop inside the lab VM.**
+
+![Full-window XFCE desktop](docs/xfce-desktop.png)
 
 ## Start it
 
