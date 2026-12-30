@@ -129,8 +129,16 @@ fi
 grep -q 'SystemdCgroup = true' /etc/containerd/config.toml
 
 install -d /etc/docker
-cat > /etc/docker/daemon.json <<'EOF'
+# Match Docker's bridge MTU to the primary interface.  On KubeVirt the VM NIC
+# sits on the cluster pod network (1400 on OVN-Kubernetes, 1500 on Lima); with
+# Docker's 1500 default, large TLS handshakes stall inside containers.
+PRIMARY_IF=$(ip route get 1.1.1.1 2>/dev/null | sed -n 's/.* dev \([^ ]*\).*/\1/p' | head -1)
+NODE_MTU=$(cat "/sys/class/net/${PRIMARY_IF:-eth0}/mtu" 2>/dev/null || echo 1500)
+NODE_MTU="${NODE_MTU:-1500}"
+log "Docker bridge MTU: $NODE_MTU (primary interface ${PRIMARY_IF:-unknown})"
+cat > /etc/docker/daemon.json <<EOF
 {
+  "mtu": ${NODE_MTU},
   "exec-opts": ["native.cgroupdriver=systemd"],
   "insecure-registries": ["registry.labs.local:5000"],
   "registry-mirrors": ["https://mirror.gcr.io"],
