@@ -62,3 +62,20 @@ Overlap comparison to the superseded catalogue before removal: **0 shared titles
 ## Restore state after tests
 
 Tests are destructive to score state. For a clean hand-off the active lab is reset to CKAD, `.state/exam.json` is removed, and the timer remains clean at 0:00 when the launcher is next opened. Use `./lab.sh switch <track>` to start a fresh attempt at any time.
+
+
+## OpenShift Virtualization verification — 2026-12-30
+
+Environment: Fedora 44 ThinkStation; OpenShift 4.22.22 (Kubernetes v1.35.9 host cluster) with OpenShift Virtualization (KubeVirt) 4.18.28; project `k8s-learning-labs`; web Route `https://k8s-learning-lab-k8s-learning-labs.apps.ocp-think.levelg.io`; noVNC Route `https://k8s-learning-lab-novnc-k8s-learning-labs.apps.ocp-think.levelg.io`; VM `k8s-learning-lab` (Ubuntu cloud image, 4 vCPU / 8 GiB / 30 GiB, StorageClass `px-csi-repl2`), 3 Ready nodes inside.
+
+- `deploy/openshift/deploy.sh`: Binary BuildConfig built the image; Deployment rolled out 1/1; both Routes admitted; `/api/ui-config` returned `platform: openshift` and the noVNC Route URL.
+- Activation created the VirtualMachine through the OpenShift `processedtemplates` API, the DataVolume clone reached Succeeded, the VMI was Running, cloud-init provisioning completed (3 Ready nodes), and `/api/health` reported `ready` with `v1.37.4` and 3/3 nodes.
+- `POST /api/labs/ckad/reset` over the Route took 1m14s and returned valid JSON (streamed heartbeat kept the connection alive). `./lab.sh check all` took 32.9s and returned the expected seeded baseline: 0/17 fully passing, partial credit on several questions.
+- `./lab.sh ssh 'bash /lab/tests/answers/ckad-01.sh'` then `./lab.sh check 1`: passed 1.0, 9/9 checks.
+- `./lab.sh down` (36.5s): VM Stopped and web Deployment scaled to zero. `./lab.sh up` (1m19s): VM started, cluster settled, score and elapsed time preserved; Q1 still 1.0.
+- `./lab.sh switch cka` (3m52s) seeded CKA and `./lab.sh check 1` returned the expected seeded result; `./lab.sh switch ckad` (1m14s) returned to CKAD.
+- Playwright loaded the launcher and `/lab/ckad` over the HTTPS Route, the iframe switched to the noVNC Route, and the live XFCE desktop rendered and accepted pointer input.
+
+Screenshots: `docs/openshift-launcher.png`, `docs/openshift-simulator.png`.
+
+Linux fixes discovered on the real cluster: Docker's default 1500 bridge MTU stalls TLS on the KubeVirt 1400 pod network, so `setup/provision.sh` now sets the Docker MTU from the VM's primary interface; `setup/cks-install.sh` writes the kube-apiserver manifest temp file in the same directory (`/tmp` is tmpfs in the cloud image, `os.replace` returned EXDEV); Helm/Trivy/kube-bench/worker-image downloads select amd64 or arm64 from `uname -m`; cloud-init grants `candidate` passwordless sudo.

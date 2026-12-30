@@ -7,11 +7,22 @@
   var frames = document.querySelectorAll("[data-novnc-frame]");
 
   function apply(config) {
-    var url = config && config.novncUrl;
-    if (!url) return;
-    Array.prototype.forEach.call(frames, function (frame) {
-      if (frame.getAttribute("src") !== url) frame.setAttribute("src", url);
-    });
+    config = config || {};
+    window.__labUiConfig = config;
+    var url = config.novncUrl;
+    if (url) {
+      Array.prototype.forEach.call(frames, function (frame) {
+        if (frame.getAttribute("src") !== url) frame.setAttribute("src", url);
+      });
+    }
+    if (config.platform && config.platform !== "lima") {
+      var label = document.getElementById("consoleLabel");
+      if (label) label.textContent = "OPENSHIFT CLUSTER";
+      var endpoint = document.getElementById("consoleEndpoint");
+      if (endpoint) endpoint.textContent = "KubeVirt (in-cluster)";
+      var workspace = document.getElementById("consoleWorkspace");
+      if (workspace) workspace.textContent = "4 vCPU · 8 GiB · 30 GiB";
+    }
   }
 
   fetch("/api/ui-config", { credentials: "same-origin" })

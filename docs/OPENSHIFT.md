@@ -23,6 +23,10 @@ runs as an OpenShift Deployment behind a Route**, and the **lab VM is a KubeVirt
                                                           plane + Docker worker nodes
 ```
 
+![OpenShift launcher showing the live KubeVirt lab](openshift-launcher.png)
+
+![Simulator with the real XFCE desktop embedded through the noVNC Route](openshift-simulator.png)
+
 ## Requirements
 
 - OpenShift with OpenShift Virtualization (KubeVirt) and CDI installed.
@@ -165,3 +169,8 @@ DataSource.
   `/dev/kvm` in the guest.
 - Removing the deployment is `oc delete project k8s-learning-labs`; this deletes
   the VM, its DataVolume/PVC, the Routes and the exam-state PVC.
+- If provisioning inside the VM stalls on HTTPS downloads, check whether the
+  Docker bridge MTU matches the VM NIC. The provision script derives the
+  Docker MTU from the primary interface automatically (1400 on OVN-Kubernetes),
+  so this should only matter for older images. `docker network inspect bridge`
+  should show the same MTU as `ip link show` inside the VM.

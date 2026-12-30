@@ -568,6 +568,8 @@
   function showLabInfo() {
     const health = state.health || {};
     const ready = health.cluster === 'ready';
+    const onOpenShift = Boolean(window.__labUiConfig && window.__labUiConfig.platform === 'openshift');
+    const vmKind = onOpenShift ? 'KubeVirt VM' : 'Lima VM';
     const code = (labInfo && labInfo.code) || LAB_ID.toUpperCase();
     const isCka = LAB_ID === 'cka';
     const isCks = LAB_ID === 'cks';
@@ -578,10 +580,10 @@
         ? 'ssh cka9412 / cka7968 / cka3962 / cka2556 / cka5774 · workers labs-worker-1/2, labs-staged'
         : 'ssh labs-control / ckad7326 / ckad9043');
     const clusterIntro = isCks
-      ? 'This CKS Kubernetes 1.37.4 cluster adds Cilium policy enforcement, audit logging, AppArmor, gVisor, Falco and the admission/etcd security fixtures on top of the same multi-node Lima VM.'
+      ? 'This CKS Kubernetes 1.37.4 cluster adds Cilium policy enforcement, audit logging, AppArmor, gVisor, Falco and the admission/etcd security fixtures on top of the same multi-node ' + vmKind + '.'
       : (isCka
-        ? 'This is a multi-node Kubernetes 1.37.4 cluster in a Lima VM: a control plane, two joined worker nodes, and labs-staged staged for the upgrade-and-join question.'
-        : 'This is a Kubernetes 1.37.4 cluster in a Lima VM with a control plane and two worker nodes. The browser terminal is a real SSH shell inside it — everything you type is also possible from <code>./lab.sh ssh</code> on the host.');
+        ? 'This is a multi-node Kubernetes 1.37.4 cluster in a ' + vmKind + ': a control plane, two joined worker nodes, and labs-staged staged for the upgrade-and-join question.'
+        : 'This is a Kubernetes 1.37.4 cluster in a ' + vmKind + ' with a control plane and two worker nodes. The browser terminal is a real SSH shell inside it — everything you type is also possible from <code>./lab.sh ssh</code> on the host.');
     const coursePath = isCks ? '<code>/opt/course/1</code> … <code>/opt/course/17</code>' : '<code>/course/1</code> … <code>/course/17</code>';
     const actions = [
       { label: 'Open field guide', onClick: () => { closeModal(); openApp('docs'); } },
@@ -594,7 +596,7 @@
         <div class="info-grid">
           <div class="info-tile"><span>Cluster</span><strong>${escapeHtml(health.version || 'v1.37.4')} · ${ready ? 'Ready' : 'not answering'}</strong></div>
           <div class="info-tile"><span>Nodes</span><strong>${health.readyNodes || '—'} ready / ${health.totalNodes || '—'} total</strong></div>
-          <div class="info-tile"><span>VM</span><strong>Lima · 4 vCPU · 8 GiB · 50 GiB</strong></div>
+          <div class="info-tile"><span>VM</span><strong>${onOpenShift ? 'KubeVirt · 4 vCPU · 8 GiB · 30 GiB' : 'Lima · 4 vCPU · 8 GiB · 50 GiB'}</strong></div>
           <div class="info-tile"><span>Terminal</span><strong><code>candidate@labs-control</code></strong></div>
           <div class="info-tile"><span>${isCka ? 'Gateway endpoint' : 'Ingress endpoint'}</span><strong><code>${endpoint}</code></strong></div>
           <div class="info-tile"><span>Local registry</span><strong><code>registry.labs.local:5000</code></strong></div>

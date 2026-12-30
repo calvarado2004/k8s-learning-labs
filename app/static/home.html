@@ -50,7 +50,7 @@
 
       <aside class="cluster-console" aria-label="Cluster status">
         <div class="console-bar">
-          <span class="console-label">LOCAL CLUSTER</span>
+          <span class="console-label" id="consoleLabel">LOCAL CLUSTER</span>
           <span class="console-state" id="consoleState"><i></i><span id="consoleStateText">Checking…</span></span>
         </div>
         <div class="console-version">
@@ -61,8 +61,8 @@
         <div class="console-grid">
           <div><span>Active lab</span><strong id="consoleActive">—</strong></div>
           <div><span>Nodes ready</span><strong id="consoleNodes">—</strong></div>
-          <div><span>API endpoint</span><strong>127.0.0.1:6443</strong></div>
-          <div><span>Workspace</span><strong>4 vCPU · 8 GiB</strong></div>
+          <div><span>API endpoint</span><strong id="consoleEndpoint">127.0.0.1:6443</strong></div>
+          <div><span>Workspace</span><strong id="consoleWorkspace">4 vCPU · 8 GiB</strong></div>
         </div>
         <div class="node-list" id="nodeList" aria-label="Cluster nodes"></div>
         <button class="console-destroy" id="destroyClusterButton" type="button" title="Delete the cluster and switch to Deploy from scratch">Destroy cluster &amp; prepare redeploy…</button>
@@ -137,6 +137,7 @@
     </div>
   </div>
   <div class="home-toast" id="homeToast" role="status" hidden></div>
+  <script src="/static/js/ui-config.js"></script>
   <script src="/static/js/home.js"></script>
 </body>
 </html>

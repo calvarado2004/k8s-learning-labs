@@ -322,12 +322,13 @@
   function showDestroyModal() {
     const current = activeLab();
     if (!current || !vmExists) return;
+    const vmKind = (window.__labUiConfig && window.__labUiConfig.platform === 'openshift') ? 'KubeVirt VM' : 'Lima VM';
     modalMode = 'destroy';
     pendingTargetId = current.id;
     els.switchEyebrow.textContent = 'DESTROY CLUSTER';
     els.switchTitle.textContent = `Destroy the ${current.code} ${current.number} cluster?`;
     els.switchBody.innerHTML = `
-      <p>This deletes the Lima VM <code>k8s-learning-lab</code>: the Kubernetes cluster, every lab's disk state, the course trees, the current scorecard and the timer.</p>
+      <p>This deletes the ${vmKind} <code>k8s-learning-lab</code>: the Kubernetes cluster, every lab's disk state, the course trees, the current scorecard and the timer.</p>
       <div class="switch-warning"><strong>This cannot be undone.</strong> The launcher stays online and switches to the <strong>Deploy from scratch</strong> screen, where you can choose a track and rebuild the VM and Kubernetes again.</div>
       <p id="switchError" role="alert" style="display:none;color:#f0a095;margin:11px 0 0"></p>`;
     els.switchConfirm.textContent = 'Destroy cluster';
@@ -437,7 +438,7 @@
     els.switchConfirm.disabled = true;
     els.switchStay.disabled = true;
     setBusy(true, `Destroying ${target.code} ${target.number}…`,
-      'Stopping and deleting the Lima VM. The launcher stays online.');
+      `Stopping and deleting the ${vmKind}. The launcher stays online.`);
     try {
       const result = await api(`/api/labs/${target.id}/destroy`, { method: 'POST' });
       if (!result || !result.ok) throw new Error('Destroy did not complete');
