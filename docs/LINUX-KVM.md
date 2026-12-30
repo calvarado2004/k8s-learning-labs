@@ -16,6 +16,10 @@ host Linux desktop                              libvirt/KVM guest (Ubuntu 24.04)
                                                       └─ XFCE + TigerVNC → noVNC :6080
 ```
 
+![Linux KVM launcher](linux-kvm-launcher.png)
+
+![Simulator with the live XFCE desktop in the KVM guest](linux-kvm-simulator.png)
+
 ## Prerequisites
 
 Fedora (tested on Fedora 45):

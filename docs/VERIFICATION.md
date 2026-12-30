@@ -87,3 +87,44 @@ Linux fixes discovered on the real cluster: Docker's default 1500 bridge MTU sta
 - Fix: `/ws/novnc` relay in the web pod; `novnc_url()` adds `host=<web Route host>&path=ws/novnc`; uvicorn's 20 s pings keep the browser↔router tunnel alive.
 - After the fix: Playwright idle session on `/lab/ckad` stayed **Connected for 170 s with zero WebSocket closes**; the desktop rendered and the existing Lab Terminal window was interactive; websockify saw only the web-pod relay source (10.130.2.x), not the router.
 - Quick suite after the change: 63 passed, 11 skipped (including the new noVNC upstream-URL test).
+
+
+## Linux KVM desktop verification — 2026-12-30
+
+Environment: Fedora 45 laptop `carlos-lenovo` (22 cores, 93 GiB RAM); libvirt
+12.6.0, QEMU 11.1.3, `qemu:///system`; libvirt storage pool `default`; libvirt
+NAT network `default` (192.168.124.0/24); Ubuntu 24.04 cloud image; KVM domain
+`k8s-learning-lab` (4 vCPU / 8 GiB / 50 GiB).
+
+- `./lab.sh up` (first run): downloaded the Ubuntu cloud image into
+  `k8s-learning-lab-base.qcow2`, created the 50 GiB overlay and NoCloud seed
+  volume, defined/started the domain, cloud-init created `candidate` with SSH
+  key + NOPASSWD sudo, copied the checkout to `/lab`, provisioned, and started
+  the web UI (`http://127.0.0.1:8877`) plus the noVNC tunnel
+  (`127.0.0.1:16082`). Result: v1.37.4, 3/3 nodes, active CKAD.
+  First run took ~20 min of VM time (host suspend interrupted the long wait;
+  the VM disk state survived and `./lab.sh up` continued).
+- Real-run fix: `xfdesktop --reload` in `setup/xfce-install.sh` hung on this KVM
+  guest (the last provisioning line). Bounded it with `timeout 15` and added
+  an xfdesktop restart fallback; the next full recreate provisioned without
+  stalling and xfdesktop was running.
+- `./lab.sh check all`: seeded baseline **0/17**, partial credit on several
+  questions (33.7 s). `./lab.sh ssh 'bash /lab/tests/answers/ckad-01.sh'` then
+  `POST /api/labs/ckad/check/1` → passed **1.0, 9/9 checks**, scorecard
+  `passed=1, earned=4.39`.
+- `./lab.sh down` (40.5 s): VM shut off, web UI + tunnel stopped.
+  `./lab.sh up` (45.4 s): VM restarted, health `ready v1.37.4 3/3`, the score
+  (1 passed, 4.39) and timer preserved.
+- `./lab.sh switch cka` (2m35s): CKA seeded, Q1 gave the expected seeded
+  partial result. `./lab.sh switch ckad` (1m10s).
+- `./lab.sh recreate ckad --yes`: destroy (graceful shutdown, `virsh undefine`,
+  delete overlay + seed; base image kept) then a fresh cloud-init/provision
+  cycle → exit 0, health ready 3/3, `check all` 0/17, xfdesktop running.
+- Playwright (via SSH port-forward to the laptop): launcher and `/lab/ckad`
+  rendered over the local UI, iframe noVNC connected to `127.0.0.1:16082`,
+  live XFCE desktop with wallpaper/icons, `/api/ui-config` returned
+  `platform: kvm`.
+- Host: `virsh -c qemu:///system list --all` shows the domain;
+  `virsh vol-list default | grep k8s-learning-lab` lists base, overlay, seed.
+
+Screenshots: `docs/linux-kvm-launcher.png`, `docs/linux-kvm-simulator.png`.
