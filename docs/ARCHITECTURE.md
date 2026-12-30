@@ -21,6 +21,35 @@ Lima VM "k8s-learning-lab"  (Ubuntu 24.04, 4 vCPU, 8 GiB, 50 GiB)
 
 The host server listens on `127.0.0.1:8877` by default (`K8S_LAB_PORT`). The Lima instance is `k8s-learning-lab` (`K8S_LAB_VM`); its template mounts `~/k8s-learning-labs` at `/lab` and disables Lima's automatic port forwarding, so only deliberately exposed localhost ports exist. The noVNC tunnel is started by `./lab.sh up` and closed by `./lab.sh down` or the UI Stop/Destroy paths.
 
+## OpenShift Virtualization platform (Linux)
+
+`app/backends.py` hides the VM boundary behind two backends. `LimaBackend`
+keeps the macOS flow (limactl shell, Lima SSH config, localhost noVNC tunnel).
+`KubeVirtBackend` is selected automatically inside a pod
+(`KUBERNETES_SERVICE_HOST` set) or with `K8S_LAB_PLATFORM=openshift` and uses
+OpenShift-native objects:
+
+| Concern | Implementation |
+|---|---|
+| Web UI | Deployment `k8s-learning-lab-web` + Service + Route `k8s-learning-lab` (edge TLS) |
+| Exam state | PVC `k8s-learning-lab-state` mounted at `/opt/k8s-learning-labs/.state` |
+| VM definition | OpenShift Template `k8s-learning-lab-vm` → Secret cloud-init, VirtualMachine, SSH/noVNC Services |
+| VM console | Route `k8s-learning-lab-novnc` → Service `k8s-learning-lab-novnc` → noVNC on 6080 |
+| VM lifecycle | `virtctl start|stop` with a kubeconfig generated from the pod service account; VM/Route state read with the Python Kubernetes client |
+| Guest commands | SSH to Service `k8s-learning-lab-ssh` with the key in Secret `k8s-learning-lab-ssh` |
+| Browser terminal | `/ws/terminal` → PTY → the same SSH command |
+| Guest bootstrap | cloud-init creates `candidate` (NOPASSWD sudo), clones `/lab`, enables the `k8s-learning-lab-bootstrap` unit, runs `setup/provision.sh` |
+
+The Template is posted to the `processedtemplates` OpenShift API and the
+returned objects are created with the dynamic client. The noVNC URL is read from
+the Route host by `GET /api/ui-config`, so the same static frontend works on
+both platforms. Because the OpenShift router closes an idle connection after
+~30 s, long POST handlers (activate, stop, destroy, reset, check, check-all)
+return a `StreamingResponse` that starts with a space and emits another space
+every 10 s while a worker thread does the real work; whitespace is valid JSON
+padding. `docs/OPENSHIFT.md` documents storage, Template parameters and
+troubleshooting.
+
 ## Components
 
 | Layer | Where | Responsibility |
@@ -69,9 +98,9 @@ Validators run inside the VM as `python3 /lab/app/validators.py <n>` (likewise `
 The VM runs an actual XFCE 4.18 session, not a browser imitation:
 
 - `tigervncserver@:1.service` starts Xtigervnc on `127.0.0.1:5901` with `SecurityTypes=None` and `localhost=yes`, running `xfce4-session`, `xfwm4`, `xfdesktop`, `xfce4-panel` as candidate.
-- `k8s-learning-labs-novnc.service` runs `websockify --web=/usr/share/novnc 127.0.0.1:6080 127.0.0.1:5901`.
+- `k8s-learning-labs-novnc.service` runs `websockify --web=/usr/share/novnc 0.0.0.0:6080 127.0.0.1:5901` (all interfaces so the OpenShift Service can reach it; the HTTP server itself is still only reachable through the Route or the Lima tunnel).
 - `lab.sh up` opens a host-only SSH forward `127.0.0.1:16082 → 127.0.0.1:6080`; the PID is in `.run/xfce-tunnel.pid`. `lab.sh down`, Stop and Destroy close it; `start_vm_and_wait()` runs `lab.sh up` and reopens it.
-- The simulator embeds `http://127.0.0.1:16082/vnc.html?autoconnect=true&resize=remote&reconnect=true`; `/desktop` is a full-window wrapper. The Lab Tools dock below the desktop can still open the browser SSH terminal, Field Guide, Solutions and Score overlays.
+- The simulator reads the noVNC URL from `GET /api/ui-config`: `http://127.0.0.1:16082/vnc.html…` on Lima, or the OpenShift Route on KubeVirt. `/desktop` is a full-window wrapper. The Lab Tools dock below the desktop can still open the browser SSH terminal, Field Guide, Solutions and Score overlays.
 - Desktop launchers: Terminal (`xfce4-terminal`), Lab Guide, Lab Notes (Mousepad on `/home/candidate/Lab-Notes.md`), plus XFCE's File System and Home icons. Theme: Greybird + elementary-XFCE; wallpaper set via xfconf; DPMS blanking disabled.
 - `setup/xfce-install.sh` is idempotent and called at the end of `setup/provision.sh`, so from-scratch rebuilds include the desktop.
 

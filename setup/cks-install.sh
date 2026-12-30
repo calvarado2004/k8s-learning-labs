@@ -174,7 +174,12 @@ if not any(v.get('name')=='audit' for v in vols):
 mounts=c.setdefault('volumeMounts',[])
 if not any(m.get('name')=='audit' for m in mounts):
     mounts.append({'name':'audit','mountPath':'/etc/kubernetes/audit'})
-tmp='/tmp/kube-apiserver.yaml.new'; yaml.safe_dump(d,open(tmp,'w'),sort_keys=False); os.replace(tmp,p)
+tmp=p+'.tmp'
+mode=os.stat(p).st_mode & 0o7777
+with open(tmp,'w') as fh:
+    yaml.safe_dump(d,fh,sort_keys=False)
+os.chmod(tmp,mode)
+os.replace(tmp,p)  # same directory: /tmp is tmpfs in the cloud image (EXDEV otherwise)
 PY
   cp /etc/kubernetes/audit/policy.yaml /opt/k8s-learning-lab/cks/base/audit-policy.yaml
   cp /etc/kubernetes/manifests/kube-apiserver.yaml /opt/k8s-learning-lab/cks/base/kube-apiserver.yaml
