@@ -75,6 +75,15 @@ done < <(run_x xfconf-query -c xfce4-desktop -l 2>/dev/null | grep '/last-image$
 # It is only a convenience reload; bound it so provisioning cannot stall.
 run_x timeout 15 xfdesktop --reload >/dev/null 2>&1 || true
 
+# If the reload attempt failed (or the daemon died), make sure desktop icons
+# and the wallpaper come back before we finish.
+if ! pgrep -x xfdesktop >/dev/null 2>&1; then
+  nohup runuser -u candidate -- env HOME=/home/candidate DISPLAY=:1 \
+    XDG_RUNTIME_DIR="/run/user/$uid" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" \
+    xfdesktop >/tmp/xfdesktop.log 2>&1 &
+  sleep 1
+fi
+
 # Do not blank or suspend the remote desktop.
 run_x xfconf-query -c xfce4-power-manager -p /xfce4-power-manager/dpms-enabled -n -t bool -s false >/dev/null 2>&1 || true
 run_x xfconf-query -c xfce4-power-manager -p /xfce4-power-manager/inactivity-on-ac -n -t int -s 0 >/dev/null 2>&1 || true
