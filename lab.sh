@@ -307,7 +307,7 @@ cmd_up_kvm() {
   start_desktop_tunnel
   local version active_lab_label
   version=$(vm_exec kubectl version -o json 2>/dev/null | /usr/bin/python3 -c 'import json,sys; print(json.load(sys.stdin)["serverVersion"]["gitVersion"])' 2>/dev/null || true)
-  active_lab_label=$(vm_exec cat /opt/k8s-learning-lab/active-lab 2>/dev/null || echo ckad | tr '[:lower:]' '[:upper:]')
+  active_lab_label=$( { vm_exec cat /opt/k8s-learning-lab/active-lab 2>/dev/null || echo ckad; } | tr '[:lower:]' '[:upper:]')
   printf '\n  K8s Learning Labs is ready\n  UI:       %s\n  Active:   %s 2026\n  SSH:      %s ssh\n  K8s:      %s on labs-control (KVM)\n\n' "$URL" "${active_lab_label:-CKAD}" "$ROOT/lab.sh" "${version:-v1.37.4}"
 }
 
@@ -369,7 +369,7 @@ cmd_up() {
   local version
   version=$(vm_exec kubectl version -o json 2>/dev/null | /usr/bin/python3 -c 'import json,sys; print(json.load(sys.stdin)["serverVersion"]["gitVersion"])' 2>/dev/null || true)
   local active_lab_label
-  active_lab_label=$(vm_exec cat /opt/k8s-learning-lab/active-lab 2>/dev/null || echo ckad | tr '[:lower:]' '[:upper:]')
+  active_lab_label=$( { vm_exec cat /opt/k8s-learning-lab/active-lab 2>/dev/null || echo ckad; } | tr '[:lower:]' '[:upper:]')
   printf '\n  K8s Learning Labs is ready\n  UI:       %s\n  Active:   %s 2026\n  SSH:      %s ssh\n  K8s:      %s on labs-control\n\n' "$URL" "${active_lab_label:-CKAD}" "$ROOT/lab.sh" "${version:-v1.37.4}"
 }
 
