@@ -1,0 +1,10 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Lab Notes
+Comment=Scratch notes for this Kubernetes lab
+Exec=mousepad /home/candidate/Lab-Notes.md
+Icon=accessories-text-editor
+Terminal=false
+Categories=Utility;TextEditor;
+StartupNotify=true

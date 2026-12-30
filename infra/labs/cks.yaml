@@ -1,0 +1,31 @@
+apiVersion: learning.labs/v1
+kind: LabEnvironment
+metadata:
+  name: cks
+  code: CKS
+  number: 2026
+spec:
+  description: Kubernetes security specialist track
+  vm:
+    provider: lima
+    instance: k8s-learning-lab
+    template: lima/ckad.yaml
+    cpus: 4
+    memory: 8GiB
+    disk: 50GiB
+  kubernetes:
+    version: v1.37.4
+    bootstrap: kubeadm
+    provisioner: setup/provision.sh
+    cni: Cilium 1.20.6 chaining on Calico 3.33.1
+  seed:
+    script: setup/cks-seed.sh
+    args: [--reset]
+  assets:
+    scenarios: data/cks/scenarios.json
+    course: setup/cks-course
+    validators: [app/cks_validators.py]
+    solutions: docs/CKS-SOLUTIONS.md
+  tests:
+    answerKey: tests/solve_cks_all.sh
+    browser: tests/ui_smoke.py

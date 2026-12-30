@@ -1,0 +1,151 @@
+# K8s Learning Labs
+
+**51 original, hands-on Kubernetes exercises for CKAD, CKA and CKS — 17 per track — on one real local cluster.**
+
+K8s Learning Labs is a local exam-practice workstation. Pick a track on the launcher, get a real Kubernetes **v1.37.4** environment, a real **XFCE** desktop in the VM (via noVNC), a live SSH terminal, and automated grading with **partial credit**.
+
+> The questions, solutions, seed resources, validators and tests in this repository were authored for K8s Learning Labs. They are not copies of any exam provider's questions. The exercise domains are mapped to the publicly published Linux Foundation/CNCF certification competencies (see [Curriculum blueprint](docs/CURRICULUM.md)).
+
+![K8s Learning Labs launcher](docs/launcher.png)
+
+## Start it
+
+Requirements: macOS on Apple silicon with Lima, Python 3.9+, plus Google Chrome only if you run the browser smoke tests. The checked-in `.tools/` and `.venv/` are local, gitignored helpers.
+
+```bash
+cd ~/k8s-learning-labs
+./lab.sh up                       # create/boot VM, provision Kubernetes, seed CKAD, start web UI
+open http://127.0.0.1:8877
+```
+
+The first `up` takes several minutes: it creates a 4 vCPU / 8 GiB / 50 GiB Lima VM, installs Kubernetes v1.37.4, add-ons, the shared security tools, the XFCE desktop, then applies the CKAD starting state.
+
+| Surface | URL / command |
+|---|---|
+| Launcher | <http://127.0.0.1:8877> |
+| Simulator / live XFCE desktop | <http://127.0.0.1:8877/lab/ckad> (after choosing a track) |
+| Full-window XFCE | <http://127.0.0.1:8877/desktop> |
+| Host-only noVNC forward | `127.0.0.1:16082` → VM `127.0.0.1:6080` |
+| VM | Lima `k8s-learning-lab`; repo mounted read-only at `/lab` |
+
+`./lab.sh down` stops the web server and VM without deleting the disk, cluster or progress. `./lab.sh up` brings it back. `./lab.sh destroy` deletes the VM (confirmation required; `--yes` for scripts). `./lab.sh recreate cks` validates the manifest, rebuilds the VM from zero and seeds that track. `./lab.sh status` and `./lab.sh url` give quick answers; `./lab.sh help` lists every command.
+
+## What is inside
+
+- **One shared cluster with mutually exclusive tracks**: CKAD, CKA and CKS each have their own neutral seed state. Switching tracks resets the cluster and starts a fresh scorecard/timer. Only one track is active at a time.
+- **A real kernel and nodes**: control-plane node `labs-control`, joined worker containers `labs-worker-1` and `labs-worker-2`, and the staged node `labs-staged`. Kubelet, containerd, kubeadm, crictl, CoreDNS, Calico and Cilium all actually run.
+- **Networking you can test**: ingress-nginx on NodePorts 30080/31080 and 31443, Gateway API + NGINX Gateway Fabric, CoreDNS, NetworkPolicy and CiliumNetworkPolicy enforcement.
+- **Shared tooling**: Helm, metrics-server, Docker with a local registry (`registry.labs.local:5000`), Trivy, kube-bench, etcdctl, AppArmor, gVisor/runsc, Falco and Kubernetes audit logging.
+- **A real XFCE 4.18 desktop** inside the VM: XFCE panel, File System and Home icons, Terminal, Lab Guide and Lab Notes (Mousepad). The simulator embeds this live desktop through noVNC and keeps a small **Lab Tools** dock for the browser SSH terminal, Field Guide, Solutions and Score.
+- **Grading that explains itself**: every check names what passed/failed and why. A question passes only when every check passes, but a weighted partial score is shown for partly-correct work. The score summary totals earned / possible points.
+
+## The 51 exercises
+
+The curriculum is built from the official exam domains and weights (retrieved 2026-12-29):
+
+- **CKAD** — Certified Kubernetes Application Developer: Application Design & Build, Application Deployment, Application Observability & Maintenance, Application Environment / Configuration / Security, Services & Networking.
+- **CKA** — Certified Kubernetes Administrator: Storage, Troubleshooting, Workloads & Scheduling, Cluster Architecture / Installation / Configuration, Services & Networking.
+- **CKS** — Certified Kubernetes Security Specialist: Cluster Setup, Cluster Hardening, System Hardening, Microservice Vulnerabilities, Supply Chain Security, Monitoring / Logging / Runtime Security.
+
+Each track now has **17 new exercises**. Read the full domain mapping, official URLs and the full topic lists in [Curriculum blueprint](docs/CURRICULUM.md). The original source-of-truth definitions live in [`tools/curriculum_ckad.py`](tools/curriculum_ckad.py), [`tools/curriculum_cka.py`](tools/curriculum_cka.py), [`tools/curriculum_cks.py`](tools/curriculum_cks.py) and [`data/blueprint.json`](data/blueprint.json).
+
+| Track | Sample original tasks |
+|---|---|
+| CKAD | build and ship a greeting image; fix a CronJob; add a log sidecar; generate a report with an initContainer; bind a static PV; rolling update; blue/green cutover; Helm; Kustomize + API deprecation; probes; log analysis; ConfigMap/Secret; ServiceAccount security; ResourceQuota; CRD; Ingress; NetworkPolicy |
+| CKA | scoped Role/RoleBinding; group node visibility; etcd snapshot; Helm; Kustomize; CRD; kubeadm HA configuration; certificate-expiry report; static PV and delayed StorageClass binding; rollback; HPA; node affinity; repair a crash-looping worker; repair a broken Service; NetworkPolicy; Gateway API route |
+| CKS | Cilium metadata egress block; TLS Ingress; kube-bench report; binary checksum verification; least-privilege RBAC; ServiceAccount token mounting; anonymous cluster-admin removal; AppArmor; seccomp/read-only root; Pod Security Admission; gVisor; Secret rotation + immutability; Trivy image scan; static manifest hardening; audit-log investigation; Falco rule; ValidatingAdmissionPolicy |
+
+Worked solutions are embedded in each scenario (the Simulator Solution window) and collected in [CKAD solutions](docs/CKAD-SOLUTIONS.md), [CKA solutions](docs/CKA-SOLUTIONS.md) and [CKS solutions](docs/CKS-SOLUTIONS.md). They show one valid approach; validators accept equivalent valid implementations where the task permits.
+
+## Using the simulator
+
+1. Choose a track on the launcher. The active card offers **Open** and **Stop**.
+2. Read the question in the left pane. The right pane is the **real XFCE desktop** inside the VM; its **Terminal** icon opens `xfce4-terminal`.
+3. Use **Lab Notes** (Mousepad) for your scratchpad; **Lab Guide** opens `/home/candidate/Lab-Guide.md`.
+4. Press **Check answer** (`Ctrl`/`⌘` + `Enter`). Checks run inside the VM against live cluster state. Full pass = 1 point; a weighted partial value is recorded for partly-correct work.
+5. **Lab Tools** dock below the desktop opens the browser SSH terminal, Field Guide, worked Solution and Score summary. **Exam Controls** has pause, check-all, finish and reset.
+
+The timer is a study aid, not an enforced limit. **Finish exam** freezes it and shows the earned-point summary. **Stop** on the active lab card stops the VM and freezes the timer; **Start** boots it again without reseeding. Switching to another track reseeds the cluster for that track and resets its state.
+
+## Grading and partial credit
+
+Validators live in `app/validators.py` (CKAD), `app/cka_validators.py` (CKA) and `app/cks_validators.py` (CKS). Each validator:
+
+- checks live state with `kubectl`, containers, files, HTTP or system tools;
+- accepts reasonable alternative implementations (for example ConfigMap env vs `envFrom`, annotations vs the newer AppArmor field, equivalent label selectors);
+- returns per-check `ok`, `name`, `detail` and `weight`, plus `passed`, `pointsEarned` and `maxPoints`;
+- sets `passed` only when every check is true. A partial score is proportional to passed check weight, rounded to two decimals.
+
+The API and UI support these fields (`result.pointsEarned`, `maxPoints`); the score summary displays earned/possible points and the full-pass count.
+
+## Host commands
+
+```bash
+./lab.sh up
+./lab.sh down
+./lab.sh status
+./lab.sh url
+./lab.sh open
+./lab.sh ssh
+./lab.sh ssh 'kubectl get nodes'
+./lab.sh switch cka
+./lab.sh reset cka
+./lab.sh check 12                 # validator JSON for active track
+./lab.sh check all                # all 17 validators, concise summary
+./lab.sh logs
+./lab.sh recreate cks --yes
+./lab.sh web start|stop|restart|status|logs   # web only, via ./webui.sh too
+```
+
+The web UI is a FastAPI/uvicorn server on `127.0.0.1:8877`; `./webui.sh` starts/stops only the web layer, not the VM. The real XFCE desktop is reachable in the simulator, or standalone at `/desktop`; its noVNC port inside the VM is localhost-only and is exposed on the host only through a `lab.sh up` SSH tunnel on port 16082. Stop/Destroy closes that tunnel; Start reopens it.
+
+## Testing
+
+```bash
+./lab.sh test quick               # isolated unit + integration suite; no VM or server required
+./lab.sh test e2e                 # live API + launcher/simulator smokes + XFCE/noVNC check
+RUN_ANSWER_KEYS=1 .venv/bin/pytest -q tests/e2e/test_answer_keys_e2e.py
+RUN_E2E=1 RUN_REBUILD=1 .venv/bin/pytest -q tests/e2e/test_rebuild_e2e.py
+```
+
+See [Verification](docs/VERIFICATION.md) for the latest exact results. The **quick** suite is fast and hermetic. The **per-exercise answer-key test** switches to each track, verifies `check-all` finds zero fully-passing seeded exercises, solves each of the 17 individually with `tests/answers/<lab>-NN.sh`, asserts that validator then passes for exactly 1.0 point, and finishes with 17/17. Rebuild/UI-deploy E2E tests are optional and destructive. See [Testing](docs/TESTING.md) for details.
+
+## Repository map
+
+```
+lab.sh, webui.sh              host lifecycle and web-only CLI (Bash, .sh extensions required)
+app/server.py                  FastAPI API, state/timer, launch/stop/destroy transitions
+app/validators.py              CKAD validators + shared kubectl/Checks helpers
+app/cka_validators.py          CKA validators
+app/cks_validators.py          CKS validators
+app/static/                    launcher, simulator, real noVNC desktop view, xterm.js
+setup/seed_ckad.py             CKAD reset/seed (original state for 17 exercises)
+setup/seed_cka.py              CKA reset/seed
+setup/seed_cks.py              CKS reset/seed
+setup/seedlib.py               shared reset/kubectl helpers
+setup/*-course/                the new CKAD/CKA/CKS course files
+setup/provision.sh             first-boot VM provisioning
+setup/xfce-install.sh, xfce/   XFCE desktop, Notes, icons, wallpaper, TigerVNC/noVNC
+data/scenarios.json            CKAD catalogue (17)
+data/cka/scenarios.json        CKA catalogue (17)
+data/cks/scenarios.json        CKS catalogue (17)
+data/blueprint.json            official domains/weights/topics snapshot
+data/labs.json                 launcher definitions
+tools/curriculum_*.py          authored source-of-truth for the 51 exercises
+tools/build_curriculum.py      regenerates scenarios, blueprint, solution docs and answer scripts
+tools/lab_iac.py               manifest validator
+infra/labs/*.yaml              LabEnvironment manifests
+manifests/upstream/            community manifests + Gateway API CRDs (see third-party notices)
+docs/                          architecture, testing, provenance, curriculum, solutions, screenshots
+tests/                         quick unit/integration, browser smokes and opt-in live grading E2E
+THIRD_PARTY_NOTICES.md         third-party license boundaries (font, xterm, upstream manifests)
+LICENSE                        MIT for original project content
+```
+
+## State, resets and limitations
+
+- `.state/exam.json` holds timer, flags and validator results; `.state/active-lab.txt` selects the track. `.state/setup.json` is the transient live build-progress payload.
+- Each seed begins with a complete cleanup of practice namespaces, PVs, StorageClasses, RuntimeClasses, CRDs, practice RBAC objects and changed node labels, then copies its new course assets before building the starting state. Shared infrastructure (cluster, Gateway API, CNI, XFCE) survives resets.
+- `Stop` preserves disk/cluster/score; `Destroy cluster…` wipes the VM and state; redeploy validates the manifest and rebuilds from zero. See [Architecture](docs/ARCHITECTURE.md).
+- These are independent study exercises, **not** a substitute for official training or an exam voucher. No real exam questions or answers are included.
+- The project code/content is MIT-licensed; bundled third-party components remain under their own licenses — see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and [Provenance](docs/PROVENANCE.md).

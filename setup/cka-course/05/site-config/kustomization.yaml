@@ -1,0 +1,11 @@
+resources:
+- deployment.yaml
+namespace: cka-kustomize
+replicas:
+- name: site-config
+  count: 2
+images:
+- name: nginx
+  newTag: "1.27"
+commonLabels:
+  managed-by: kustomize

@@ -1,0 +1,14 @@
+[Unit]
+Description=noVNC for the K8s Learning Labs XFCE desktop
+After=tigervncserver@:1.service
+Requires=tigervncserver@:1.service
+
+[Service]
+User=candidate
+Type=simple
+ExecStart=/usr/bin/websockify --web=/usr/share/novnc 127.0.0.1:6080 127.0.0.1:5901
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

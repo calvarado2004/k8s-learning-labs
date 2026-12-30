@@ -1,0 +1,21 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: site-config
+  labels:
+    app: site-config
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: site-config
+  template:
+    metadata:
+      labels:
+        app: site-config
+    spec:
+      containers:
+      - name: web
+        image: nginx:1.25
+        ports:
+        - containerPort: 80

@@ -1,0 +1,368 @@
+<!doctype html>
+<html lang="en" class="theme-manual">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>K8s Learning Labs · CKAD</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23326ce5'/%3E%3Cpath d='M17 18h9v11l12-11h11L34 32l16 15H38L26 35v12h-9z' fill='%23fff'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/static/vendor/xterm.css">
+  <link rel="stylesheet" href="/static/css/app.css">
+  <link rel="stylesheet" href="/static/css/field-manual.css">
+</head>
+<body>
+  <svg class="svg-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-chevron-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+    <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+    <symbol id="i-terminal" viewBox="0 0 24 24"><path d="m5 7 5 5-5 5m8 0h6"/></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H11a2 2 0 0 1 2 2v16a2 2 0 0 0-2-2H6.5A2.5 2.5 0 0 0 4 20.5zM20 5.5A2.5 2.5 0 0 0 17.5 3H13v18a2 2 0 0 1 2-2h2.5c1.4 0 2.5-1.1 2.5-2.5z"/></symbol>
+    <symbol id="i-code" viewBox="0 0 24 24"><path d="m8 8-4 4 4 4m8-8 4 4-4 4M14 5l-4 14"/></symbol>
+    <symbol id="i-percent" viewBox="0 0 24 24"><circle cx="7" cy="7" r="2.2"/><circle cx="17" cy="17" r="2.2"/><path d="M19 5 5 19"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-9.5v.2"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3 2.8 19a1.3 1.3 0 0 0 1.1 2h16.2a1.3 1.3 0 0 0 1.1-2L12 3zM12 9v4m0 4h.01"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.9-3M4 5v4h4M4 13a8 8 0 0 0 14.9 3M20 19v-4h-4"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M9 5v14M15 5v14"/></symbol>
+    <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4m0 1c4-3 8 3 14 0v9c-6 3-10-3-14 0"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.3 4.3L19 6.5"/></symbol>
+    <symbol id="i-monitor" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.4"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.4"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.4"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.4"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="i-wifi" viewBox="0 0 24 24"><path d="M3.5 9a14 14 0 0 1 17 0M6.5 12.5a9.5 9.5 0 0 1 11 0M9.5 16a4.5 4.5 0 0 1 5 0M12 19h.01"/></symbol>
+    <symbol id="i-volume" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4zM16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></symbol>
+    <symbol id="i-external" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4 10 14M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+    <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+    <symbol id="i-square" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/></symbol>
+    <symbol id="i-keyboard" viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h.01M17 14h.01M10 14h5"/></symbol>
+    <symbol id="i-lightbulb" viewBox="0 0 24 24"><path d="M9 18h6M10 22h4M8.5 15a6 6 0 1 1 7 0c-.8.7-1 1.4-1 2h-5c0-.6-.2-1.3-1-2z"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="11" height="11" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></symbol>
+  </svg>
+  <div id="app">
+    <header class="topbar">
+      <a class="brand" href="/" title="Back to all labs" aria-label="Back to the lab launcher">
+        <div class="brand-mark" aria-hidden="true">K</div>
+        <div class="brand-copy">
+          <span class="brand-overline" id="brandOverline">K8S LEARNING LABS · CKAD</span>
+          <strong>K8s Learning Labs</strong>
+        </div>
+        <span class="brand-edition" id="brandEdition">CKAD</span>
+      </a>
+      <div class="topbar-center" aria-hidden="true">
+        <span class="topbar-rule"></span>
+        <span>17 scenarios</span>
+        <span class="topbar-dot"></span>
+        <span>Kubernetes <span id="topbarVersion">1.37.4</span></span>
+        <span class="topbar-rule"></span>
+      </div>
+      <nav class="top-actions" aria-label="Simulator menus">
+        <div class="menu-wrap">
+          <button class="top-action" type="button" data-menu="interface" aria-haspopup="true" aria-expanded="false">Exam Interface <svg class="icon chevron"><use href="#i-chevron-down"></use></svg></button>
+          <div class="dropdown-menu" id="menu-interface" hidden>
+            <button type="button" data-command="home"><span class="menu-glyph"><svg class="icon"><use href="#i-grid"></use></svg></span><span><strong>Back to all labs</strong><small>Open the CKAD / CKA launcher</small></span></button>
+            <button type="button" data-command="toggle-pane"><span class="menu-glyph"><svg class="icon"><use href="#i-monitor"></use></svg></span><span><strong>Toggle question pane</strong><small>Give the desktop more room</small></span></button>
+            <button type="button" data-command="reconnect-terminal"><span class="menu-glyph"><svg class="icon"><use href="#i-terminal"></use></svg></span><span><strong>Reconnect terminal</strong><small>Open a fresh SSH session</small></span></button>
+            <button type="button" data-command="reload"><span class="menu-glyph"><svg class="icon"><use href="#i-refresh"></use></svg></span><span><strong>Reload simulator</strong><small>Refresh the browser UI</small></span></button>
+          </div>
+        </div>
+        <div class="menu-wrap">
+          <button class="top-action" type="button" data-menu="controls" aria-haspopup="true" aria-expanded="false">Exam Controls <svg class="icon chevron"><use href="#i-chevron-down"></use></svg></button>
+          <div class="dropdown-menu" id="menu-controls" hidden>
+            <button type="button" data-command="pause"><span class="menu-glyph"><svg class="icon"><use href="#i-pause"></use></svg></span><span><strong id="pauseMenuLabel">Pause timer</strong><small>Stop or resume the elapsed clock</small></span></button>
+            <button type="button" data-command="check-all"><span class="menu-glyph"><svg class="icon"><use href="#i-check"></use></svg></span><span><strong>Check all answers</strong><small>Validate every scenario in sequence</small></span></button>
+            <button type="button" data-command="finish"><span class="menu-glyph"><svg class="icon"><use href="#i-flag"></use></svg></span><span><strong>Finish exam</strong><small>Show the final score summary</small></span></button>
+            <hr>
+            <button type="button" class="danger-item" data-command="reset"><span class="menu-glyph"><svg class="icon"><use href="#i-refresh"></use></svg></span><span><strong>Reset lab…</strong><small>Delete and reseed every scenario</small></span></button>
+          </div>
+        </div>
+        <div class="menu-wrap">
+          <button class="top-action" type="button" data-menu="info" aria-haspopup="true" aria-expanded="false">Exam Information <svg class="icon chevron"><use href="#i-chevron-down"></use></svg></button>
+          <div class="dropdown-menu" id="menu-info" hidden>
+            <button type="button" data-command="lab-info"><span class="menu-glyph"><svg class="icon"><use href="#i-info"></use></svg></span><span><strong>Cluster &amp; lab info</strong><small>Access details and endpoints</small></span></button>
+            <button type="button" data-command="shortcuts"><span class="menu-glyph"><svg class="icon"><use href="#i-keyboard"></use></svg></span><span><strong>Keyboard shortcuts</strong><small>Move faster around the simulator</small></span></button>
+            <button type="button" data-command="open-guide"><span class="menu-glyph"><svg class="icon"><use href="#i-book"></use></svg></span><span><strong>Open the field guide</strong><small>kubectl quick reference</small></span></button>
+          </div>
+        </div>
+        <a class="top-action xfce-link" id="xfceOpenLink" href="/desktop" target="_blank" rel="noopener" title="Open the real XFCE desktop inside the VM in a new tab">XFCE Desktop <span aria-hidden="true">↗</span></a>
+      </nav>
+    </header>
+
+    <div class="workspace" id="workspace">
+      <aside class="exam-pane" id="examPane">
+        <div class="exam-top">
+          <div class="exam-status-row">
+            <div class="timer-block">
+              <span class="status-label">Time elapsed</span>
+              <div class="timer-main" id="timer">00:00</div>
+              <div class="timer-caption"><span class="pulse-dot" id="timerDot"></span><span id="timerState">120-minute lab · elapsed</span></div>
+            </div>
+            <div class="score-block">
+              <div class="score-ring" id="scoreRing" style="--score: 0">
+                <div class="score-ring-inner">
+                  <div class="score-main"><span id="scorePassed">0</span><span class="score-sep">/</span><span id="scoreTotal">17</span></div>
+                </div>
+              </div>
+              <div class="score-caption">Solutions Score</div>
+            </div>
+          </div>
+          <div class="progress-track" aria-hidden="true"><div class="progress-fill" id="scoreBar"></div></div>
+          <div class="question-selector">
+            <button class="round-arrow" type="button" id="prevQuestion" aria-label="Previous question"><svg class="icon"><use href="#i-chevron-left"></use></svg></button>
+            <label class="select-shell">
+              <span class="sr-only">Choose a question</span>
+              <select id="questionSelect" aria-label="Choose a question"></select>
+              <svg class="icon select-chevron" aria-hidden="true"><use href="#i-chevron-down"></use></svg>
+            </label>
+            <button class="round-arrow" type="button" id="nextQuestion" aria-label="Next question"><svg class="icon"><use href="#i-chevron-right"></use></svg></button>
+          </div>
+        </div>
+
+        <div class="exam-scroll" id="examScroll" tabindex="-1">
+          <div class="question-heading">
+            <div class="question-overline">
+              <span id="questionNumber">Question 1</span>
+              <span class="overline-sep">·</span>
+              <span id="questionCategory">Namespaces</span>
+            </div>
+            <h1 id="questionTitle">Namespaces</h1>
+            <div class="question-meta">
+              <span class="meta-chip instance-chip"><span class="meta-label">Instance</span> <code id="questionInstance">labs-control</code></span>
+              <span class="meta-chip"><span id="questionPoints">1 point</span></span>
+              <span class="meta-chip result-chip pending" id="questionResultChip">Not checked</span>
+              <span class="meta-chip flagged-chip" id="questionFlaggedChip" hidden><svg class="icon"><use href="#i-flag"></use></svg> Flagged</span>
+            </div>
+          </div>
+
+          <article class="question-body" id="questionBody"></article>
+
+          <div class="docs-row" id="docsRow"></div>
+
+          <div class="collapsible-group">
+            <details class="fold" id="hintFold">
+              <summary><span class="fold-icon"><svg class="icon"><use href="#i-lightbulb"></use></svg></span><span>Show a hint</span><svg class="icon fold-chevron"><use href="#i-chevron-down"></use></svg></summary>
+              <div class="fold-content" id="hintsBody"></div>
+            </details>
+          </div>
+
+          <section class="last-result" id="resultPanel" hidden aria-live="polite"></section>
+        </div>
+
+        <footer class="exam-actions">
+          <button class="flag-button" type="button" id="flagButton" aria-label="Flag this question for review"><svg class="icon flag-icon"><use href="#i-flag"></use></svg><span id="flagLabel">Flag</span></button>
+          <button class="check-button" type="button" id="checkButton"><svg class="icon"><use href="#i-check"></use></svg><span id="checkLabel">Check answer</span><span class="button-shortcut">⌘↵</span></button>
+        </footer>
+      </aside>
+
+      <main class="desktop" id="desktop" aria-label="Simulated candidate desktop">
+        <section class="xfce-live" id="xfceLive" aria-label="Live XFCE desktop running inside the lab VM">
+          <iframe id="xfceFrame" title="K8s Learning Labs — real XFCE desktop" src="http://127.0.0.1:16082/vnc.html?autoconnect=true&amp;resize=remote&amp;reconnect=true"></iframe>
+        </section>
+        <div class="desktop-panel">
+          <div class="apps-anchor">
+            <button class="panel-apps" type="button" id="appsButton" aria-haspopup="true" aria-expanded="false">
+              <span class="panel-logo" aria-hidden="true"><svg class="icon"><use href="#i-grid"></use></svg></span> Applications <span class="panel-caret">▾</span>
+            </button>
+            <div class="apps-menu" id="appsMenu" hidden>
+              <div class="apps-menu-header">Applications</div>
+              <button type="button" data-app="terminal"><span class="mini-app-icon terminal-mini"><svg class="icon"><use href="#i-terminal"></use></svg></span><span><strong>Terminal Emulator</strong><small>SSH into candidate@labs-control</small></span></button>
+              <button type="button" data-app="docs"><span class="mini-app-icon docs-mini"><svg class="icon"><use href="#i-book"></use></svg></span><span><strong>Field Guide</strong><small>kubectl quick reference</small></span></button>
+              <button type="button" data-app="solutions"><span class="mini-app-icon solution-mini"><svg class="icon"><use href="#i-code"></use></svg></span><span><strong>Solutions</strong><small>Worked answer for this question</small></span></button>
+              <button type="button" data-app="score"><span class="mini-app-icon score-mini"><svg class="icon"><use href="#i-percent"></use></svg></span><span><strong>Simulator Score</strong><small>Results for all 17 questions</small></span></button>
+              <button type="button" data-app="info"><span class="mini-app-icon info-mini"><svg class="icon"><use href="#i-info"></use></svg></span><span><strong>Exam Information</strong><small>Cluster and access details</small></span></button>
+              <hr>
+              <button type="button" data-command="reconnect-terminal"><span class="mini-app-icon terminal-mini"><svg class="icon"><use href="#i-refresh"></use></svg></span><span><strong>Reconnect terminal</strong><small>Start a new SSH shell</small></span></button>
+            </div>
+          </div>
+          <div class="panel-task">
+            <span class="panel-task-icon">›_</span>
+            <span id="panelActiveApp">Terminal — candidate@labs-control</span>
+          </div>
+          <div class="panel-right">
+            <span class="cluster-chip" id="healthChip"><span class="health-dot"></span><span id="healthText">connecting…</span></span>
+            <span class="panel-utility" title="Network"><svg class="icon"><use href="#i-wifi"></use></svg></span>
+            <span class="panel-utility" title="Sound"><svg class="icon"><use href="#i-volume"></use></svg></span>
+            <span class="panel-utility" title="Notifications"><svg class="icon"><use href="#i-bell"></use></svg></span>
+            <div class="panel-clock"><strong id="panelTime">--:--</strong><span id="panelDate">--- --</span></div>
+            <span class="panel-user"><span class="panel-avatar">C</span><span>candidate</span></span>
+          </div>
+        </div>
+
+        <div class="desktop-wallmark" aria-hidden="true"><span>CKAD</span><span>2026</span></div>
+        <div class="desktop-grid-glow" aria-hidden="true"></div>
+
+        <div class="desktop-icons" aria-label="Desktop shortcuts">
+          <button class="desktop-icon" type="button" data-app="terminal" aria-label="Open terminal">
+            <span class="desktop-icon-tile tile-terminal"><span class="terminal-screen">$_</span></span>
+            <span>Terminal<br>Emulator</span>
+          </button>
+          <button class="desktop-icon" type="button" data-app="docs" aria-label="Open field guide">
+            <span class="desktop-icon-tile tile-docs"><span class="docs-page"><i></i><i></i><i></i><i></i></span></span>
+            <span>Field<br>Guide</span>
+          </button>
+          <button class="desktop-icon" type="button" data-app="solutions" aria-label="Open solutions">
+            <span class="desktop-icon-tile tile-solutions"><span class="code-glyph">&lt;/&gt;</span></span>
+            <span>Simulator<br>Solution</span>
+          </button>
+          <button class="desktop-icon" type="button" data-app="score" aria-label="Open score summary">
+            <span class="desktop-icon-tile tile-score"><span class="score-glyph">%</span></span>
+            <span>Simulator<br>Score</span>
+          </button>
+        </div>
+
+        <section class="window terminal-window" id="terminalWindow" data-window="terminal" aria-label="Terminal Emulator" hidden>
+          <div class="window-titlebar">
+            <div class="titlebar-grip" aria-hidden="true"><i></i><i></i><i></i></div>
+            <div class="window-title"><span class="window-title-prompt terminal-prompt"><svg class="icon"><use href="#i-terminal"></use></svg></span><span>Terminal — candidate@labs-control: ~</span></div>
+            <div class="window-controls">
+              <button type="button" class="window-btn" data-window-action="minimize" aria-label="Minimize terminal"><svg class="icon"><use href="#i-minus"></use></svg></button>
+              <button type="button" class="window-btn" data-window-action="maximize" aria-label="Maximize terminal"><svg class="icon"><use href="#i-square"></use></svg></button>
+              <button type="button" class="window-btn close" data-window-action="close" aria-label="Close terminal"><svg class="icon"><use href="#i-x"></use></svg></button>
+            </div>
+          </div>
+          <div class="terminal-shell">
+            <div id="terminal" aria-label="Interactive terminal connected to the Kubernetes lab VM"></div>
+            <div class="terminal-cover" id="terminalCover">
+              <span class="terminal-cover-icon">›_</span>
+              <strong id="terminalCoverTitle">Opening terminal</strong>
+              <span id="terminalCoverText">Opening SSH session…</span>
+            </div>
+          </div>
+          <div class="terminal-footer">
+            <span id="terminalStatus"><span class="status-dot"></span> SSH · ready</span>
+            <span>bash · UTF-8 · xterm-256color</span>
+            <span class="terminal-shortcut">⌘K clears screen</span>
+          </div>
+        </section>
+
+        <section class="window app-window" id="guideWindow" data-window="docs" aria-label="Field Guide" hidden>
+          <div class="window-titlebar">
+            <div class="titlebar-grip"><i></i><i></i><i></i></div>
+            <div class="window-title"><span class="window-title-prompt guide-prompt"><svg class="icon"><use href="#i-book"></use></svg></span><span>Kubernetes Field Guide — kubectl quick reference</span></div>
+            <div class="window-controls">
+              <button type="button" class="window-btn" data-window-action="minimize" aria-label="Minimize field guide"><svg class="icon"><use href="#i-minus"></use></svg></button>
+              <button type="button" class="window-btn" data-window-action="maximize" aria-label="Maximize field guide"><svg class="icon"><use href="#i-square"></use></svg></button>
+              <button type="button" class="window-btn close" data-window-action="close" aria-label="Close field guide"><svg class="icon"><use href="#i-x"></use></svg></button>
+            </div>
+          </div>
+          <div class="app-window-body guide-body">
+            <div class="guide-heading">
+              <div>
+                <span class="eyebrow">OFFLINE REFERENCE</span>
+                <h2>Know the verbs. Own the cluster.</h2>
+                <p>These are the commands these practice labs keep asking for. The terminal is already inside the VM—no setup needed.</p>
+              </div>
+              <a class="guide-link" href="https://kubernetes.io/docs/reference/kubectl/quick-reference/" target="_blank" rel="noopener">Open kubernetes.io <svg class="icon"><use href="#i-external"></use></svg></a>
+            </div>
+            <div class="guide-grid">
+              <article class="guide-card">
+                <h3><span class="card-number">01</span> Look around</h3>
+                <pre><code>kubectl get all -n neptune
+kubectl get pods -A -o wide
+kubectl describe pod &lt;name&gt; -n &lt;ns&gt;
+kubectl get events -n &lt;ns&gt; --sort-by=.lastTimestamp
+kubectl get node labs-control -o wide</code></pre>
+              </article>
+              <article class="guide-card">
+                <h3><span class="card-number">02</span> Generate, don't memorize</h3>
+                <pre><code>kubectl -n neptune create deployment web \
+  --image=nginx:1-alpine --replicas=3 \
+  --dry-run=client -o yaml &gt; 2.yaml
+kubectl create configmap cm --from-file=index.html=file \
+  --dry-run=client -o yaml
+kubectl create job test --image=busybox:1 --dry-run=client -o yaml</code></pre>
+              </article>
+              <article class="guide-card">
+                <h3><span class="card-number">03</span> Edit with intent</h3>
+                <pre><code>kubectl -n venus set image deploy/web-green nginx=nginx:1.31-alpine
+kubectl -n mercury set env deploy/cassini APP_VERSION=2
+kubectl -n venus patch svc web-svc --type=merge \
+  -p '{"spec":{"selector":{"version":"blue"}}}'
+kubectl -n ceres edit deployment slow-starter</code></pre>
+              </article>
+              <article class="guide-card">
+                <h3><span class="card-number">04</span> Read the reason</h3>
+                <pre><code>kubectl -n triton logs mystery-pod --previous
+kubectl -n triton describe pod mystery-pod
+kubectl -n moon describe pvc moon-pvc-126
+kubectl -n titan get ingress titan-ing
+kubectl -n moon get pods -o wide</code></pre>
+              </article>
+              <article class="guide-card">
+                <h3><span class="card-number">05</span> Probe it from the VM</h3>
+                <pre><code>curl http://titan.galaxy.mine:30080/app1
+curl http://192.168.5.15:30100
+NODE_IP=$(kubectl get node labs-control \
+  -o jsonpath='{.status.addresses[?(@.type=="InternalIP")].address}')
+curl "http://$NODE_IP:30100"</code></pre>
+              </article>
+              <article class="guide-card">
+                <h3><span class="card-number">06</span> Debug without breaking it</h3>
+                <pre><code>kubectl -n triton debug pod/mystery-pod \
+  --image=bash:5 --container=debugger -- sleep 30d
+kubectl -n triton exec -it mystery-pod -c debugger -- bash
+kubectl -n pluto get pods --show-labels
+kubectl api-resources | grep ingress</code></pre>
+              </article>
+            </div>
+            <div class="guide-note"><strong>Reality check:</strong> <code>k</code> is a shell alias for <code>kubectl</code> in the terminal. <code>sudo</code> works without a password. CKAD aliases <code>labs-control</code>, <code>ckad7326</code>, and <code>ckad9043</code>, CKA aliases <code>cka9412</code>, <code>cka7968</code>, <code>cka3962</code>, <code>cka2556</code>, and <code>cka5774</code>, and CKS aliases <code>cks3477</code>, <code>cks8930</code>, <code>cks5608</code>, <code>cks7262</code>, <code>cks2546</code>, and <code>cks4024</code> all land in this same VM. Worker aliases such as <code>labs-worker-1</code>, <code>labs-worker-1</code>, and <code>labs-staged</code> SSH into their node containers.</div>
+          </div>
+        </section>
+
+        <section class="window app-window" id="solutionsWindow" data-window="solutions" aria-label="Solutions" hidden>
+          <div class="window-titlebar">
+            <div class="titlebar-grip"><i></i><i></i><i></i></div>
+            <div class="window-title"><span class="window-title-prompt code-prompt"><svg class="icon"><use href="#i-code"></use></svg></span><span id="solutionsTitle">Simulator Solution</span></div>
+            <div class="window-controls">
+              <button type="button" class="window-btn" data-window-action="minimize" aria-label="Minimize solutions"><svg class="icon"><use href="#i-minus"></use></svg></button>
+              <button type="button" class="window-btn" data-window-action="maximize" aria-label="Maximize solutions"><svg class="icon"><use href="#i-square"></use></svg></button>
+              <button type="button" class="window-btn close" data-window-action="close" aria-label="Close solutions"><svg class="icon"><use href="#i-x"></use></svg></button>
+            </div>
+          </div>
+          <div class="app-window-body solutions-body">
+            <div class="solution-warning"><span class="warning-icon">!</span><span><strong>Worked solution</strong> — use it after trying the scenario, or to check your reasoning. Nothing here is submitted for grading.</span></div>
+            <div id="solutionsBody"></div>
+          </div>
+        </section>
+
+        <div class="toast-stack" id="toastStack" aria-live="polite" aria-atomic="true"></div>
+
+        <footer class="dock" aria-label="Quick launch">
+          <button type="button" class="dock-button dock-terminal" data-app="terminal" data-tip="Terminal" aria-label="Open terminal"><svg class="icon"><use href="#i-terminal"></use></svg></button>
+          <button type="button" class="dock-button dock-docs" data-app="docs" data-tip="Field Guide" aria-label="Open field guide"><svg class="icon"><use href="#i-book"></use></svg></button>
+          <button type="button" class="dock-button dock-solutions" data-app="solutions" data-tip="Solutions" aria-label="Open solutions"><svg class="icon"><use href="#i-code"></use></svg></button>
+          <span class="dock-divider"></span>
+          <button type="button" class="dock-button dock-score" data-app="score" data-tip="Score summary" aria-label="Open score summary"><svg class="icon"><use href="#i-percent"></use></svg></button>
+          <button type="button" class="dock-button dock-info" data-app="info" data-tip="Exam info" aria-label="Open exam information"><svg class="icon"><use href="#i-info"></use></svg></button>
+        </footer>
+      </main>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="modalBackdrop" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle" id="modal">
+      <header class="modal-head">
+        <div>
+          <span class="eyebrow" id="modalEyebrow">EXAM INFORMATION</span>
+          <h2 id="modalTitle">Lab information</h2>
+        </div>
+        <button type="button" class="modal-close" id="modalClose" aria-label="Close dialog"><svg class="icon"><use href="#i-x"></use></svg></button>
+      </header>
+      <div class="modal-body" id="modalBody"></div>
+      <footer class="modal-actions" id="modalActions"></footer>
+    </div>
+  </div>
+
+  <div class="busy-overlay" id="busyOverlay" hidden>
+    <div class="busy-card">
+      <div class="busy-spinner"></div>
+      <strong id="busyTitle">Checking all scenarios…</strong>
+      <span id="busyText">This can take a few seconds.</span>
+    </div>
+  </div>
+
+  <script src="/static/vendor/xterm.min.js"></script>
+  <script src="/static/vendor/xterm-addon-fit.min.js"></script>
+  <script src="/static/js/app.js"></script>
+</body>
+</html>

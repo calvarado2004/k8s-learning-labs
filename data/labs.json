@@ -1,0 +1,43 @@
+{
+  "labs": [
+    {
+      "id": "ckad",
+      "code": "CKAD",
+      "number": 2026,
+      "name": "Certified Kubernetes Application Developer",
+      "track": "Application developer",
+      "tagline": "Build, run and debug cloud-native applications.",
+      "description": "Workloads, services, configuration, storage and troubleshooting — the developer's side of Kubernetes.",
+      "accent": "cyan",
+      "glyph": "app",
+      "skills": ["Workloads", "Services & Ingress", "Config & Storage", "Troubleshooting"],
+      "scenarioFile": "data/scenarios.json"
+    },
+    {
+      "id": "cka",
+      "code": "CKA",
+      "number": 2026,
+      "name": "Certified Kubernetes Administrator",
+      "track": "Cluster administrator",
+      "tagline": "Operate, secure and troubleshoot the cluster.",
+      "description": "Cluster architecture, access control, networking, scheduling, storage and cluster lifecycle.",
+      "accent": "amber",
+      "glyph": "ops",
+      "skills": ["Cluster architecture", "RBAC & access", "Networking", "Cluster lifecycle"],
+      "scenarioFile": "data/cka/scenarios.json"
+    },
+    {
+      "id": "cks",
+      "code": "CKS",
+      "number": 2026,
+      "name": "Certified Kubernetes Security Specialist",
+      "track": "Security specialist",
+      "tagline": "Harden workloads, the cluster and the supply chain.",
+      "description": "AppArmor, gVisor, Pod Security, admission control, secrets, network policy, audit logging and runtime security.",
+      "accent": "violet",
+      "glyph": "shield",
+      "skills": ["Cluster hardening", "Threat detection", "Network security", "Runtime security"],
+      "scenarioFile": "data/cks/scenarios.json"
+    }
+  ]
+}

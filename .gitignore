@@ -1,0 +1,9 @@
+.venv/
+.tools/
+.run/
+.state/
+__pycache__/
+*.pyc
+.DS_Store
+tests/artifacts/
+.pytest_cache/

@@ -1,0 +1,11 @@
+resources:
+- ../base
+namespace: ckad-kustomize
+replicas:
+- name: pulse-api
+  count: 2
+images:
+- name: nginx
+  newTag: "1.27"
+commonLabels:
+  env: prod

@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en" class="theme-manual">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>K8s Learning Labs — Kubernetes K8s Learning Labs</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23326ce5'/%3E%3Cpath d='M17 18h9v11l12-11h11L34 32l16 15H38L26 35v12h-9z' fill='%23fff'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/static/css/home.css">
+  <link rel="stylesheet" href="/static/css/field-manual.css">
+</head>
+<body>
+  <div class="ambient" aria-hidden="true">
+    <div class="ambient-glow glow-cyan"></div>
+    <div class="ambient-glow glow-amber"></div>
+    <div class="ambient-grid"></div>
+  </div>
+
+  <header class="site-header">
+    <a class="site-brand" href="/" aria-label="K8s Learning Labs home">
+      <span class="site-mark" aria-hidden="true">K</span>
+      <span class="site-brand-copy">
+        <span class="site-overline">KUBERNETES PRACTICE LABS · EDITION 2026</span>
+        <strong>K8s Learning Labs</strong>
+      </span>
+    </a>
+    <div class="site-actions">
+      <span class="cluster-pill" id="clusterPill"><span class="live-dot"></span><span id="clusterPillText">Connecting to cluster…</span></span>
+      <button class="ghost-button" type="button" id="refreshButton">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.9-3M4 5v4h4M4 13a8 8 0 0 0 14.9 3M20 19v-4h-4"/></svg>
+        Refresh
+      </button>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero" aria-labelledby="heroTitle">
+      <div class="hero-copy">
+        <div class="hero-kicker"><span class="kicker-rule"></span> KUBERNETES PRACTICE LABS · KUBERNETES 1.37.4</div>
+        <h1 id="heroTitle">Three tracks.<br><span>One cluster.</span></h1>
+        <p class="hero-lede">
+          CKAD, CKA and CKS exam labs against one real cluster. Pick a track, open a terminal,
+          and prove each answer against the live Kubernetes API.
+        </p>
+        <div class="hero-foot">
+          <a class="hero-cta" href="#labs">Choose a track <span aria-hidden="true">↓</span></a>
+          <span class="hero-note" id="heroNote">51 scenarios · 3 labs · self-paced</span>
+        </div>
+      </div>
+
+      <aside class="cluster-console" aria-label="Cluster status">
+        <div class="console-bar">
+          <span class="console-label">LOCAL CLUSTER</span>
+          <span class="console-state" id="consoleState"><i></i><span id="consoleStateText">Checking…</span></span>
+        </div>
+        <div class="console-version">
+          <span class="console-caption">Kubernetes</span>
+          <strong id="consoleVersion">v1.37.4</strong>
+          <span class="console-build">kubeadm · containerd · Cilium</span>
+        </div>
+        <div class="console-grid">
+          <div><span>Active lab</span><strong id="consoleActive">—</strong></div>
+          <div><span>Nodes ready</span><strong id="consoleNodes">—</strong></div>
+          <div><span>API endpoint</span><strong>127.0.0.1:6443</strong></div>
+          <div><span>Workspace</span><strong>4 vCPU · 8 GiB</strong></div>
+        </div>
+        <div class="node-list" id="nodeList" aria-label="Cluster nodes"></div>
+        <button class="console-destroy" id="destroyClusterButton" type="button" title="Delete the cluster and switch to Deploy from scratch">Destroy cluster &amp; prepare redeploy…</button>
+      </aside>
+    </section>
+
+    <section class="setup-panel" id="setupPanel" hidden aria-live="polite">
+      <div class="setup-copy">
+        <span class="section-kicker" id="setupKicker">NO CLUSTER</span>
+        <h2 id="setupTitle">Deploy a lab from scratch</h2>
+        <p id="setupText">No lab VM exists. Choose a track and deploy a fresh Kubernetes 1.37.4 cluster. First boot takes 10–20 minutes.</p>
+      </div>
+      <div class="setup-controls" id="setupControls">
+        <label for="setupLabSelect">Deploy lab</label>
+        <div class="setup-deploy-row">
+          <select id="setupLabSelect" aria-label="Lab to deploy"></select>
+          <button class="lab-button" id="setupDeployButton" type="button">Deploy from scratch <span aria-hidden="true">→</span></button>
+        </div>
+      </div>
+      <div class="setup-progress" id="setupProgress" hidden>
+        <div class="setup-progress-head">
+          <span id="setupStep">Step 0 of 6</span>
+          <strong id="setupDetail">Preparing the deployment…</strong>
+        </div>
+        <div class="progress-rail setup-rail" aria-hidden="true"><i id="setupProgressBar" style="width:0%"></i></div>
+      </div>
+    </section>
+
+    <section class="labs-section" id="labs" aria-labelledby="labsTitle">
+      <div class="section-heading">
+        <div>
+          <span class="section-kicker">SELECT A TRACK</span>
+          <h2 id="labsTitle">The exam room.</h2>
+        </div>
+        <p>Only one lab is active at a time. Switching labs reseeds the cluster for your chosen track and starts a fresh clock.</p>
+      </div>
+      <div class="lab-grid" id="labGrid" aria-live="polite">
+        <article class="lab-card skeleton"></article>
+        <article class="lab-card skeleton"></article>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="site-footer">
+    <span><span class="footer-mark">K</span> K8s Learning Labs · 2026</span>
+    <span>CKAD / CKA / CKS · Local only · 127.0.0.1:8877</span>
+  </footer>
+
+  <div class="switch-backdrop" id="switchBackdrop" hidden>
+    <section class="switch-modal" role="dialog" aria-modal="true" aria-labelledby="switchTitle">
+      <header class="switch-head">
+        <div>
+          <span class="section-kicker" id="switchEyebrow">SWITCH LAB</span>
+          <h2 id="switchTitle">Start this lab?</h2>
+        </div>
+        <button class="modal-x" type="button" id="switchCancel" aria-label="Cancel and close dialog">×</button>
+      </header>
+      <div class="switch-body" id="switchBody"></div>
+      <footer class="switch-actions">
+        <button class="button secondary" type="button" id="switchStay">Stay here</button>
+        <button class="button primary" type="button" id="switchConfirm">Start lab</button>
+      </footer>
+    </section>
+  </div>
+
+  <div class="busy-overlay" id="busyOverlay" hidden>
+    <div class="busy-card">
+      <div class="busy-spinner"></div>
+      <strong id="busyTitle">Switching lab…</strong>
+      <span id="busyText">Reseeding the cluster. This can take a minute.</span>
+    </div>
+  </div>
+  <div class="home-toast" id="homeToast" role="status" hidden></div>
+  <script src="/static/js/home.js"></script>
+</body>
+</html>

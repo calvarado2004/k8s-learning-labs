@@ -1,0 +1,31 @@
+apiVersion: learning.labs/v1
+kind: LabEnvironment
+metadata:
+  name: ckad
+  code: CKAD
+  number: 2026
+spec:
+  description: Kubernetes application developer track
+  vm:
+    provider: lima
+    instance: k8s-learning-lab
+    template: lima/ckad.yaml
+    cpus: 4
+    memory: 8GiB
+    disk: 50GiB
+  kubernetes:
+    version: v1.37.4
+    bootstrap: kubeadm
+    provisioner: setup/provision.sh
+    cni: Cilium 1.20.6 chaining on Calico 3.33.1
+  seed:
+    script: setup/seed-lab.sh
+    args: [--reset]
+  assets:
+    scenarios: data/scenarios.json
+    course: setup/ckad-course
+    validators: [app/validators.py]
+    solutions: docs/CKAD-SOLUTIONS.md
+  tests:
+    answerKey: tests/solve_all.sh
+    browser: tests/ui_smoke.py

@@ -1,0 +1,12 @@
+[Unit]
+Description=CKS ImagePolicyWebhook backend
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/bin/python3 /opt/k8s-learning-lab/cks/webhook-server.py --cert /opt/k8s-learning-lab/cks/webhook-backend.crt --key /opt/k8s-learning-lab/cks/webhook-backend.key
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

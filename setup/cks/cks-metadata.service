@@ -1,0 +1,13 @@
+[Unit]
+Description=CKS metadata HTTP endpoints at 192.168.100.21
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStartPre=-/sbin/ip addr add 192.168.100.21/32 dev lo
+ExecStart=/usr/bin/python3 /opt/k8s-learning-lab/cks/metadata-server.py
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

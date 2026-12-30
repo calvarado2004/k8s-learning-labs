@@ -1,0 +1,13 @@
+#!/bin/sh
+# XFCE session for TigerVNC. The lab VM has no display manager.
+unset SESSION_MANAGER
+export XDG_SESSION_TYPE=x11
+export XDG_CURRENT_DESKTOP=XFCE
+export XDG_SESSION_DESKTOP=xfce
+export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+if [ -S "$XDG_RUNTIME_DIR/bus" ]; then
+  export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+  exec startxfce4
+else
+  exec dbus-run-session -- startxfce4
+fi

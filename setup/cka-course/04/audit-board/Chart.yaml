@@ -1,0 +1,6 @@
+apiVersion: v2
+name: audit-board
+description: A small audit dashboard chart for K8s Learning Labs
+type: application
+version: 0.1.0
+appVersion: "1.25"

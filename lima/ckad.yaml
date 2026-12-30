@@ -1,0 +1,46 @@
+# Lima VM for the K8s Learning Labs CKAD VM.
+# macOS arm64 / Apple Virtualization. Everything runs inside this one VM.
+minimumLimaVersion: 2.3.0
+vmType: vz
+os: Linux
+arch: aarch64
+cpus: 4
+memory: 8GiB
+disk: 50GiB
+containerd:
+  system: false
+  user: false
+
+images:
+  - location: "https://cloud-images.ubuntu.com/releases/noble/release-20261213/ubuntu-24.04-server-cloudimg-arm64.img"
+    arch: aarch64
+    digest: "sha256:ea34206e23c020547e9545654f3ac9369bfd6e02b5d29e0686b143a14cbe73a7"
+    variant: server
+
+user:
+  name: candidate
+  home: /home/candidate
+  shell: /bin/bash
+  passwordlessSudo: true
+
+mounts:
+  - location: "{{.Home}}/k8s-learning-labs"
+    mountPoint: /lab
+    writable: false
+
+ssh:
+  localPort: 0
+  overVsock: true
+
+# The simulator is used entirely from its local web UI and `limactl shell`.
+# Disable Lima's automatic host-side mirroring of every guest listener (which
+# can collide with macOS AirPlay on port 5000). SSH still uses ssh.localPort.
+portForwards:
+  - guestIP: "0.0.0.0"
+    guestIPMustBeZero: false
+    proto: any
+    ignore: true
+    guestPortRange: [1, 65535]
+
+hostResolver:
+  enabled: false

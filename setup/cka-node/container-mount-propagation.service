@@ -1,0 +1,14 @@
+[Unit]
+Description=Make the container mount tree shared for nested Kubernetes
+DefaultDependencies=no
+After=local-fs.target
+Before=containerd.service kubelet.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/mount --make-rshared /
+ExecStart=/bin/sh -c 'mkdir -p /sys/kernel/security; mountpoint -q /sys/kernel/security || /usr/bin/mount -t securityfs securityfs /sys/kernel/security'
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

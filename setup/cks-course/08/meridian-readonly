@@ -1,0 +1,7 @@
+#include <tunables/global>
+profile meridian-readonly flags=(attach_disconnected) {
+  #include <abstractions/base>
+  file,
+  # Deny all file writes for the confined process.
+  deny /** w,
+}

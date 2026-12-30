@@ -1,0 +1,6 @@
+# Used to rebuild the scenario catalogue from the supplied MHTML and to run UI smoke tests.
+-r requirements.txt
+beautifulsoup4>=4.12
+playwright>=1.50
+PyYAML>=6.0
+pytest>=8.3

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Lab Guide
+Comment=Quick reference for this Linux workstation
+Exec=mousepad /home/candidate/Lab-Guide.md
+Icon=help-browser
+Terminal=false
+Categories=Utility;TextEditor;
+StartupNotify=true
