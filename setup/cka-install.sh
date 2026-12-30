@@ -12,13 +12,19 @@ log() { printf '\n\033[1;33m[cka-install]\033[0m %s\n' "$*"; }
 if [[ ${EUID} -ne 0 ]]; then echo "Run as root" >&2; exit 1; fi
 mkdir -p "$LAB_DIR/prewarm" "$LAB_DIR/charts" "$LAB_DIR/tmp"
 
-log "Installing Helm $HELM_VERSION"
+case "$(uname -m)" in
+  x86_64|amd64) HELM_ARCH=amd64 ;;
+  aarch64|arm64) HELM_ARCH=arm64 ;;
+  *) echo "Unsupported architecture: $(uname -m)" >&2; exit 1 ;;
+esac
+
+log "Installing Helm $HELM_VERSION (linux-${HELM_ARCH})"
 if ! command -v helm >/dev/null 2>&1; then
   curl -fsSL --retry 3 -o "$LAB_DIR/tmp/helm.tar.gz" \
-    "https://get.helm.sh/helm-${HELM_VERSION}-linux-arm64.tar.gz"
+    "https://get.helm.sh/helm-${HELM_VERSION}-linux-${HELM_ARCH}.tar.gz"
   tar -xzf "$LAB_DIR/tmp/helm.tar.gz" -C "$LAB_DIR/tmp"
-  install -m 0755 "$LAB_DIR/tmp/linux-arm64/helm" /usr/local/bin/helm
-  rm -rf "$LAB_DIR/tmp/linux-arm64" "$LAB_DIR/tmp/helm.tar.gz"
+  install -m 0755 "$LAB_DIR/tmp/linux-${HELM_ARCH}/helm" /usr/local/bin/helm
+  rm -rf "$LAB_DIR/tmp/linux-${HELM_ARCH}" "$LAB_DIR/tmp/helm.tar.gz"
 fi
 helm version --short
 

@@ -19,6 +19,8 @@ from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+from app import backends
+
 ROOT = Path(__file__).resolve().parent.parent
 STATIC = ROOT / "app" / "static"
 STATE_DIR = ROOT / ".state"
@@ -26,8 +28,6 @@ STATE_FILE = STATE_DIR / "exam.json"
 ACTIVE_FILE = STATE_DIR / "active-lab.txt"
 SETUP_FILE = STATE_DIR / "setup.json"
 LABS_FILE = ROOT / "data" / "labs.json"
-LIMACTL = ROOT / ".tools" / "bin" / "limactl"
-VM_NAME = os.environ.get("K8S_LAB_VM", "k8s-learning-lab")
 DEFAULT_LAB = "ckad"
 TOTAL = 17
 
@@ -110,75 +110,41 @@ def require_active(lab_id: str) -> dict[str, Any]:
 
 
 # --------------------------------------------------------------------------- VM helpers
-def shutil_which(name: str) -> str | None:
-    for directory in os.environ.get("PATH", "").split(os.pathsep):
-        candidate = Path(directory) / name
-        if candidate.is_file() and os.access(candidate, os.X_OK):
-            return str(candidate)
-    return None
+_backends: dict[str, Any] = {}
 
 
-def limactl_binary() -> str:
-    if LIMACTL.exists():
-        return str(LIMACTL)
-    found = shutil_which("limactl")
-    if not found:
-        raise RuntimeError("limactl not found; run ./lab.sh up")
-    return found
+def get_backend() -> Any:
+    """Return the cached VM backend for this process (lima or openshift)."""
+    name = backends.platform_name()
+    if name not in _backends:
+        _backends[name] = backends.make_backend(name)
+    return _backends[name]
 
 
 def vm_run(args: list[str], timeout: int = 60, sudo: bool = False) -> subprocess.CompletedProcess:
-    """Run a command as the default candidate user inside the Lima VM."""
-    command = [limactl_binary(), "shell", VM_NAME, "--"]
-    if sudo:
-        command += ["sudo", "-n"]
-    command += args
-    env = os.environ.copy()
-    env.setdefault("LANG", "en_US.UTF-8")
-    return subprocess.run(command, text=True, capture_output=True, timeout=timeout, env=env)
+    """Run a command as the default candidate user inside the lab VM."""
+    return get_backend().run(args, timeout=timeout, sudo=sudo)
 
 
 def terminal_command() -> list[str]:
     """A dedicated SSH connection per terminal, avoiding shared ControlMaster."""
-    ssh = shutil_which("ssh")
-    ssh_config = Path.home() / ".lima" / VM_NAME / "ssh.config"
-    if ssh and ssh_config.exists():
-        return [
-            ssh, "-F", str(ssh_config),
-            "-o", "ControlMaster=no", "-o", "ControlPath=none",
-            "-o", "ControlPersist=no", "-o", "LogLevel=ERROR", "-tt",
-            f"lima-{VM_NAME}", "bash", "-l",
-        ]
-    return [limactl_binary(), "shell", VM_NAME, "--", "bash", "-l"]
+    return get_backend().terminal_command()
 
 
 def vm_state() -> str:
-    """Return Lima's current state without trying to SSH into a stopped VM."""
-    if not vm_exists():
-        return "absent"
-    try:
-        proc = subprocess.run(
-            [limactl_binary(), "list", VM_NAME, "--json"],
-            text=True, capture_output=True, timeout=20,
-        )
-        if proc.returncode != 0:
-            return "unknown"
-        raw = proc.stdout.strip()
-        if not raw:
-            return "unknown"
-        try:
-            data = json.loads(raw)
-        except json.JSONDecodeError:
-            data = json.loads(raw.splitlines()[-1])
-        if isinstance(data, list):
-            data = next((item for item in data if item.get("name") == VM_NAME), {})
-        return str(data.get("status") or data.get("state") or "unknown").lower()
-    except Exception:
-        return "unknown"
+    return get_backend().state()
 
 
 def vm_exists() -> bool:
-    return (Path.home() / ".lima" / VM_NAME / "lima.yaml").exists()
+    return get_backend().exists()
+
+
+def vm_stop(timeout: int = 300) -> None:
+    get_backend().stop(timeout=timeout)
+
+
+def vm_delete(timeout: int = 300) -> None:
+    get_backend().delete(timeout=timeout)
 
 
 def read_setup_status() -> dict[str, Any] | None:
@@ -191,32 +157,22 @@ def read_setup_status() -> dict[str, Any] | None:
 
 def stop_xfce_tunnel() -> None:
     """Close the host-side SSH forward used by the embedded noVNC desktop."""
-    pid_file = ROOT / ".run" / "xfce-tunnel.pid"
     try:
-        pid = int(pid_file.read_text().strip())
-    except (OSError, ValueError):
-        return
-    try:
-        os.kill(pid, 15)
-    except OSError:
-        pass
-    try:
-        pid_file.unlink()
-    except OSError:
+        get_backend().close_desktop_tunnel()
+    except Exception:
         pass
 
 
 def start_vm_and_wait() -> None:
-    """Boot the VM and wait for the active lab's workers/workloads to settle."""
+    """Create/boot the VM (and, on Lima, the web UI) and wait for the lab."""
     try:
-        proc = subprocess.run(
-            [str(ROOT / "lab.sh"), "up"],
-            cwd=str(ROOT), text=True, capture_output=True, timeout=1800,
-        )
+        get_backend().ensure_running(timeout=1800)
+    except backends.BackendTimeout as exc:
+        raise HTTPException(status_code=504, detail=str(exc))
+    except backends.BackendError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)[-2000:])
     except subprocess.TimeoutExpired:
         raise HTTPException(status_code=504, detail="Starting the lab VM timed out after 15 minutes")
-    if proc.returncode != 0:
-        raise HTTPException(status_code=500, detail=(proc.stderr or proc.stdout)[-2000:])
 
 
 # --------------------------------------------------------------------------- exam state
@@ -449,7 +405,7 @@ def labs_index() -> dict[str, Any]:
         output.append(item)
     return {
         "labs": output, "active": active, "vmState": vm, "vmRunning": running,
-        "vmExists": exists, "setup": setup,
+        "vmExists": exists, "setup": setup, "platform": backends.platform_name(),
     }
 
 
@@ -477,14 +433,11 @@ def lab_stop(lab_id: str) -> dict[str, Any]:
         require_active(lab_id)
         if vm_state() != "stopped":
             try:
-                proc = subprocess.run(
-                    [limactl_binary(), "stop", VM_NAME],
-                    text=True, capture_output=True, timeout=300,
-                )
-            except subprocess.TimeoutExpired:
+                vm_stop(timeout=300)
+            except backends.BackendTimeout:
                 raise HTTPException(status_code=504, detail="Stopping the lab VM timed out")
-            if proc.returncode != 0 and vm_state() != "stopped":
-                raise HTTPException(status_code=500, detail=(proc.stderr or proc.stdout)[-1000:])
+            except backends.BackendError as exc:
+                raise HTTPException(status_code=500, detail=str(exc)[-1000:])
         with _state_lock:
             state = load_state()
             running_since = state.get("runningSince")
@@ -505,25 +458,12 @@ def lab_destroy(lab_id: str) -> dict[str, Any]:
     with _transition_lock:
         require_active(lab_id)
         if vm_exists():
-            if vm_state() != "stopped":
-                try:
-                    proc = subprocess.run(
-                        [limactl_binary(), "stop", VM_NAME],
-                        text=True, capture_output=True, timeout=300,
-                    )
-                except subprocess.TimeoutExpired:
-                    raise HTTPException(status_code=504, detail="Stopping the lab VM timed out")
-                if proc.returncode != 0 and vm_state() != "stopped":
-                    raise HTTPException(status_code=500, detail=(proc.stderr or proc.stdout)[-1000:])
             try:
-                proc = subprocess.run(
-                    [limactl_binary(), "delete", "-f", VM_NAME],
-                    text=True, capture_output=True, timeout=180,
-                )
-            except subprocess.TimeoutExpired:
+                vm_delete(timeout=300)
+            except backends.BackendTimeout:
                 raise HTTPException(status_code=504, detail="Deleting the lab VM timed out")
-            if proc.returncode != 0 and vm_exists():
-                raise HTTPException(status_code=500, detail=(proc.stderr or proc.stdout)[-1000:])
+            except backends.BackendError as exc:
+                raise HTTPException(status_code=500, detail=str(exc)[-1000:])
         with _state_lock:
             for path in (STATE_FILE, SETUP_FILE):
                 try:
@@ -699,6 +639,17 @@ def legacy_check_all() -> dict[str, Any]:
 @app.post("/api/reset")
 def legacy_reset() -> dict[str, Any]:
     return lab_reset(get_active_lab())
+
+
+# --------------------------------------------------------------------------- UI configuration
+@app.get("/api/ui-config")
+def ui_config() -> dict[str, Any]:
+    """Platform facts the browser needs (where to load the real desktop from)."""
+    try:
+        novnc = get_backend().novnc_url()
+    except Exception:
+        novnc = ""
+    return {"platform": backends.platform_name(), "novncUrl": novnc}
 
 
 # --------------------------------------------------------------------------- infrastructure health

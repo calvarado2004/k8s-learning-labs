@@ -1,0 +1,74 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: k8s-learning-lab-web
+  labels:
+    app: k8s-learning-lab-web
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: k8s-learning-lab-web
+  template:
+    metadata:
+      labels:
+        app: k8s-learning-lab-web
+    spec:
+      serviceAccountName: k8s-learning-lab
+      containers:
+        - name: web
+          image: image-registry.openshift-image-registry.svc:5000/k8s-learning-labs/k8s-learning-lab-web:latest
+          imagePullPolicy: Always
+          ports:
+            - name: http
+              containerPort: 8000
+          env:
+            - name: K8S_LAB_PLATFORM
+              value: openshift
+            - name: K8S_LAB_VM
+              value: k8s-learning-lab
+            - name: K8S_LAB_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: K8S_LAB_SSH_KEY
+              value: /etc/k8s-learning-lab/ssh/id_ed25519
+            - name: K8S_LAB_REPO_URL
+              value: https://github.com/calvarado2004/k8s-learning-labs.git
+            - name: K8S_LAB_REPO_BRANCH
+              value: linux-kubevirt
+          volumeMounts:
+            - name: state
+              mountPath: /opt/k8s-learning-labs/.state
+            - name: ssh
+              mountPath: /etc/k8s-learning-lab/ssh
+              readOnly: true
+          readinessProbe:
+            httpGet:
+              path: /api/ui-config
+              port: 8000
+            initialDelaySeconds: 3
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /api/ui-config
+              port: 8000
+            initialDelaySeconds: 15
+            periodSeconds: 30
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+      volumes:
+        - name: state
+          persistentVolumeClaim:
+            claimName: k8s-learning-lab-state
+        - name: ssh
+          secret:
+            secretName: k8s-learning-lab-ssh
+            defaultMode: 0600

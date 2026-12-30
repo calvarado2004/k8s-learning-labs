@@ -1,0 +1,225 @@
+apiVersion: template.openshift.io/v1
+kind: Template
+metadata:
+  name: k8s-learning-lab-vm
+  annotations:
+    description: >-
+      K8s Learning Labs VM template. Boots an Ubuntu 24.04 cloud image with
+      KubeVirt, creates the candidate account, clones this repository and
+      provisions Kubernetes 1.37.4 plus the XFCE/noVNC desktop on first boot.
+    tags: kubevirt,k8s-learning-labs
+    openshift.io/display-name: K8s Learning Labs lab VM
+  labels:
+    app: k8s-learning-lab
+parameters:
+  - name: NAME
+    displayName: VirtualMachine name
+    description: Name of the VirtualMachine, its DataVolume and its Services.
+    value: k8s-learning-lab
+    required: true
+  - name: NAMESPACE
+    displayName: Namespace
+    description: Namespace where the VM and its cloud-init Secret are created.
+    value: k8s-learning-labs
+    required: true
+  - name: SSH_PUBKEY
+    displayName: SSH public key
+    description: OpenSSH public key authorised for the candidate account (the web UI key).
+    required: true
+  - name: REPO_URL
+    displayName: Repository URL
+    description: Repository cloned inside the VM at /lab.
+    value: https://github.com/calvarado2004/k8s-learning-labs.git
+  - name: REPO_BRANCH
+    displayName: Repository branch
+    description: Branch checked out inside the VM at /lab.
+    value: linux-kubevirt
+  - name: STORAGE_CLASS
+    displayName: StorageClass for the VM root disk
+    description: >-
+      StorageClass used for the VM DataVolume. It must allow cloning from the
+      ubuntu DataSource (a different StorageClass than the DataSource's own
+      avoids a same-class smart-clone mismatch).
+    value: px-csi-repl2
+objects:
+  - apiVersion: v1
+    kind: Secret
+    metadata:
+      name: ${NAME}-cloudinit
+      labels:
+        app: k8s-learning-lab
+        k8s-learning-lab/managed: "true"
+    type: Opaque
+    stringData:
+      userdata: |
+        #cloud-config
+        hostname: labs-control
+        fqdn: labs-control
+        prefer_fqdn_over_hostname: true
+        manage_etc_hosts: true
+        users:
+          - default
+          - name: candidate
+            gecos: K8s Learning Labs candidate
+            shell: /bin/bash
+            groups: [adm, sudo]
+            lock_passwd: true
+            ssh_authorized_keys:
+              - ${SSH_PUBKEY}
+        write_files:
+          - path: /usr/local/sbin/k8s-learning-lab-bootstrap
+            owner: root:root
+            permissions: "0755"
+            content: |
+              #!/usr/bin/env bash
+              set -Eeuo pipefail
+              exec >> /var/log/k8s-learning-lab-bootstrap.log 2>&1
+              echo "[bootstrap] start: $(date -Is)"
+              export DEBIAN_FRONTEND=noninteractive
+              if [ -e /opt/k8s-learning-lab/provisioned ]; then
+                echo "[bootstrap] already provisioned"
+                exit 0
+              fi
+              for attempt in $(seq 1 60); do
+                if curl -fsS --max-time 5 https://github.com >/dev/null 2>&1; then
+                  break
+                fi
+                echo "[bootstrap] waiting for outbound network (attempt $attempt)"
+                sleep 5
+              done
+              apt-get update -qq
+              apt-get install -y -qq git curl ca-certificates
+              if [ ! -d /lab/.git ]; then
+                git clone --depth 1 --branch "${REPO_BRANCH}" "${REPO_URL}" /lab
+              fi
+              echo "[bootstrap] running /lab/setup/provision.sh"
+              bash /lab/setup/provision.sh
+              echo "[bootstrap] provision.sh finished: $(date -Is)"
+          - path: /etc/systemd/system/k8s-learning-lab-bootstrap.service
+            owner: root:root
+            permissions: "0644"
+            content: |
+              [Unit]
+              Description=K8s Learning Labs first-boot provisioning
+              Wants=network-online.target
+              After=network-online.target
+
+              [Service]
+              Type=oneshot
+              ExecStart=/usr/local/sbin/k8s-learning-lab-bootstrap
+              TimeoutStartSec=0
+              Restart=on-failure
+              RestartSec=30
+              StandardOutput=journal
+              StandardError=journal
+
+              [Install]
+              WantedBy=multi-user.target
+        runcmd:
+          - [ systemctl, daemon-reload ]
+          - [ systemctl, enable, k8s-learning-lab-bootstrap.service ]
+          - [ systemctl, start, --no-block, k8s-learning-lab-bootstrap.service ]
+  - apiVersion: kubevirt.io/v1
+    kind: VirtualMachine
+    metadata:
+      name: ${NAME}
+      labels:
+        app: k8s-learning-lab
+        k8s-learning-lab/managed: "true"
+    spec:
+      runStrategy: Halted
+      dataVolumeTemplates:
+        - apiVersion: cdi.kubevirt.io/v1beta1
+          kind: DataVolume
+          metadata:
+            name: ${NAME}
+            labels:
+              app: k8s-learning-lab
+          spec:
+            sourceRef:
+              kind: DataSource
+              name: ubuntu
+              namespace: openshift-virtualization-os-images
+            storage:
+              storageClassName: ${STORAGE_CLASS}
+              resources:
+                requests:
+                  storage: 30Gi
+      template:
+        metadata:
+          labels:
+            app: k8s-learning-lab
+            kubevirt.io/domain: ${NAME}
+            kubevirt.io/size: medium
+            network.kubevirt.io/headlessService: headless
+        spec:
+          architecture: amd64
+          domain:
+            cpu:
+              cores: 4
+              sockets: 1
+              threads: 1
+            memory:
+              guest: 8Gi
+            devices:
+              disks:
+                - name: rootdisk
+                  disk:
+                    bus: virtio
+                - name: cloudinitdisk
+                  disk:
+                    bus: virtio
+              interfaces:
+                - name: default
+                  masquerade: {}
+                  model: virtio
+                  ports:
+                    - name: ssh
+                      port: 22
+                      protocol: TCP
+                    - name: novnc
+                      port: 6080
+                      protocol: TCP
+              rng: {}
+          networks:
+            - name: default
+              pod: {}
+          terminationGracePeriodSeconds: 180
+          volumes:
+            - name: rootdisk
+              dataVolume:
+                name: ${NAME}
+            - name: cloudinitdisk
+              cloudInitNoCloud:
+                secretRef:
+                  name: ${NAME}-cloudinit
+  - apiVersion: v1
+    kind: Service
+    metadata:
+      name: ${NAME}-ssh
+      labels:
+        app: k8s-learning-lab
+        k8s-learning-lab/managed: "true"
+    spec:
+      selector:
+        kubevirt.io/domain: ${NAME}
+      ports:
+        - name: ssh
+          port: 22
+          targetPort: 22
+          protocol: TCP
+  - apiVersion: v1
+    kind: Service
+    metadata:
+      name: ${NAME}-novnc
+      labels:
+        app: k8s-learning-lab
+        k8s-learning-lab/managed: "true"
+    spec:
+      selector:
+        kubevirt.io/domain: ${NAME}
+      ports:
+        - name: novnc
+          port: 6080
+          targetPort: 6080
+          protocol: TCP

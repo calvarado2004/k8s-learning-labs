@@ -29,6 +29,15 @@ class FakeVM:
         self.stop_calls: list[list[str]] = []
         self.delete_calls: list[list[str]] = []
 
+    def stop(self, timeout: int = 300) -> None:
+        self.stop_calls.append(["stop"])
+        self.state = "stopped"
+
+    def delete(self, timeout: int = 300) -> None:
+        self.delete_calls.append(["delete"])
+        self.state = "absent"
+        self.exists = False
+
     def start(self) -> None:
         self.starts += 1
         self.exists = True
@@ -80,12 +89,7 @@ def server_env(monkeypatch, tmp_path):
     monkeypatch.setattr(srv, "vm_exists", lambda: fake.exists)
     monkeypatch.setattr(srv, "start_vm_and_wait", fake.start)
     monkeypatch.setattr(srv, "run_seed", fake.seed)
+    monkeypatch.setattr(srv, "vm_stop", fake.stop)
+    monkeypatch.setattr(srv, "vm_delete", fake.delete)
     monkeypatch.setattr(srv, "stop_xfce_tunnel", lambda: None)
-    # Only the stop route invokes subprocess.run directly. Replace the module
-    # attribute rather than patching the global subprocess module.
-    monkeypatch.setattr(srv, "subprocess", types.SimpleNamespace(
-        run=fake.run,
-        CompletedProcess=subprocess.CompletedProcess,
-        TimeoutExpired=subprocess.TimeoutExpired,
-    ))
     return types.SimpleNamespace(srv=srv, fake=fake, clock=clock, tmp_path=tmp_path)

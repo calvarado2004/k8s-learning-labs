@@ -6,7 +6,9 @@ Requires=tigervncserver@:1.service
 [Service]
 User=candidate
 Type=simple
-ExecStart=/usr/bin/websockify --web=/usr/share/novnc 127.0.0.1:6080 127.0.0.1:5901
+# Listen on all interfaces so an OpenShift Service/Route can reach the desktop.
+# The VNC server itself stays bound to localhost and only websockify is exposed.
+ExecStart=/usr/bin/websockify --web=/usr/share/novnc 0.0.0.0:6080 127.0.0.1:5901
 Restart=always
 RestartSec=2
 

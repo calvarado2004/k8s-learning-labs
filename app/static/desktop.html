@@ -25,8 +25,9 @@
       <span>LIVE XFCE DESKTOP · running inside the Kubernetes lab VM</span>
       <a href="/" id="backToExam">← Back to exam</a>
     </header>
-    <iframe class="xfce-live-frame" title="K8s Learning Labs — real XFCE desktop" src="http://127.0.0.1:16082/vnc.html?autoconnect=true&amp;resize=remote&amp;reconnect=true"></iframe>
+    <iframe class="xfce-live-frame" data-novnc-frame title="K8s Learning Labs — real XFCE desktop"></iframe>
   </div>
+  <script src="/static/js/ui-config.js"></script>
   <script>
     fetch("/api/labs").then(r => r.json()).then(d => {
       if (d.active) document.getElementById("backToExam").href = "/lab/" + d.active;

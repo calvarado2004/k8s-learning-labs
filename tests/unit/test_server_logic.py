@@ -88,23 +88,36 @@ def test_parse_validator_returns_readable_failure_for_non_json(monkeypatch):
         (json.dumps([{"name": "k8s-learning-lab", "status": "Stopped"}]), "stopped"),
     ],
 )
-def test_vm_state_parses_lima_json(monkeypatch, payload, expected):
-    monkeypatch.setattr(srv, "limactl_binary", lambda: "limactl")
-    monkeypatch.setattr(srv, "vm_exists", lambda: True)
-    monkeypatch.setattr(srv, "subprocess", types.SimpleNamespace(
-        run=lambda *args, **kwargs: types.SimpleNamespace(returncode=0, stdout=payload, stderr="")
-    ))
-    assert srv.vm_state() == expected
+def test_lima_backend_state_parses_limactl_json(monkeypatch, payload, expected):
+    from app import backends
+
+    backend = backends.LimaBackend()
+    monkeypatch.setattr(backend, "exists", lambda: True)
+    monkeypatch.setattr(backends, "limactl_binary", lambda: "limactl")
+    monkeypatch.setattr(backends.subprocess, "run", lambda *args, **kwargs: types.SimpleNamespace(
+        returncode=0, stdout=payload, stderr=""))
+    assert backend.state() == expected
 
 
 @pytest.mark.unit
-def test_vm_state_is_unknown_when_lima_fails(monkeypatch):
-    monkeypatch.setattr(srv, "limactl_binary", lambda: "limactl")
-    monkeypatch.setattr(srv, "vm_exists", lambda: True)
-    monkeypatch.setattr(srv, "subprocess", types.SimpleNamespace(
-        run=lambda *args, **kwargs: (_ for _ in ()).throw(RuntimeError("offline"))
-    ))
-    assert srv.vm_state() == "unknown"
+def test_lima_backend_state_is_unknown_when_limactl_fails(monkeypatch):
+    from app import backends
+
+    backend = backends.LimaBackend()
+    monkeypatch.setattr(backend, "exists", lambda: True)
+    monkeypatch.setattr(backends, "limactl_binary", lambda: "limactl")
+    monkeypatch.setattr(backends.subprocess, "run",
+                        lambda *args, **kwargs: (_ for _ in ()).throw(RuntimeError("offline")))
+    assert backend.state() == "unknown"
+
+
+@pytest.mark.unit
+def test_lima_backend_state_is_absent_without_vm(monkeypatch):
+    from app import backends
+
+    backend = backends.LimaBackend()
+    monkeypatch.setattr(backend, "exists", lambda: False)
+    assert backend.state() == "absent"
 
 
 @pytest.mark.unit

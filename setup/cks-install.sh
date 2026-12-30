@@ -19,16 +19,22 @@ fi
 getent group etcd >/dev/null || groupadd --system etcd
 getent passwd etcd >/dev/null || useradd --system --gid etcd --home-dir /var/lib/etcd --shell /usr/sbin/nologin etcd
 
+case "$(uname -m)" in
+  x86_64|amd64) TRIVY_ARCH=64bit; KUBEBENCH_ARCH=amd64 ;;
+  aarch64|arm64) TRIVY_ARCH=ARM64; KUBEBENCH_ARCH=arm64 ;;
+  *) echo "Unsupported architecture: $(uname -m)" >&2; exit 1 ;;
+esac
+
 say "Trivy"
 if ! command -v trivy >/dev/null; then
-  curl -fsSL -o /tmp/trivy.tar.gz https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-ARM64.tar.gz
+  curl -fsSL -o /tmp/trivy.tar.gz "https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-${TRIVY_ARCH}.tar.gz"
   tar -xzf /tmp/trivy.tar.gz -C /usr/local/bin trivy
   chmod +x /usr/local/bin/trivy
 fi
 
 say "kube-bench"
 if ! command -v kube-bench >/dev/null; then
-  curl -fsSL -o /tmp/kube-bench.deb https://github.com/aquasecurity/kube-bench/releases/download/v0.17.0/kube-bench_0.17.0_linux_arm64.deb
+  curl -fsSL -o /tmp/kube-bench.deb "https://github.com/aquasecurity/kube-bench/releases/download/v0.17.0/kube-bench_0.17.0_linux_${KUBEBENCH_ARCH}.deb"
   dpkg -i /tmp/kube-bench.deb >/tmp/kube-bench-install.log 2>&1 || apt-get -f install -y -qq
 fi
 

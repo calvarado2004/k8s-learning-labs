@@ -1,0 +1,26 @@
+apiVersion: image.openshift.io/v1
+kind: ImageStream
+metadata:
+  name: k8s-learning-lab-web
+  labels:
+    app: k8s-learning-lab
+---
+apiVersion: build.openshift.io/v1
+kind: BuildConfig
+metadata:
+  name: k8s-learning-lab-web
+  labels:
+    app: k8s-learning-lab
+spec:
+  output:
+    to:
+      kind: ImageStreamTag
+      name: k8s-learning-lab-web:latest
+  source:
+    type: Binary
+  strategy:
+    type: Docker
+    dockerStrategy:
+      dockerfilePath: deploy/openshift/Dockerfile
+  triggers:
+    - type: ConfigChange

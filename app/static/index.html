@@ -156,7 +156,7 @@
 
       <main class="desktop" id="desktop" aria-label="Simulated candidate desktop">
         <section class="xfce-live" id="xfceLive" aria-label="Live XFCE desktop running inside the lab VM">
-          <iframe id="xfceFrame" title="K8s Learning Labs — real XFCE desktop" src="http://127.0.0.1:16082/vnc.html?autoconnect=true&amp;resize=remote&amp;reconnect=true"></iframe>
+          <iframe id="xfceFrame" data-novnc-frame title="K8s Learning Labs — real XFCE desktop"></iframe>
         </section>
         <div class="desktop-panel">
           <div class="apps-anchor">
@@ -363,6 +363,7 @@ kubectl api-resources | grep ingress</code></pre>
 
   <script src="/static/vendor/xterm.min.js"></script>
   <script src="/static/vendor/xterm-addon-fit.min.js"></script>
+  <script src="/static/js/ui-config.js"></script>
   <script src="/static/js/app.js"></script>
 </body>
 </html>
