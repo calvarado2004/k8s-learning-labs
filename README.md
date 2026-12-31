@@ -2,7 +2,7 @@
 
 **51 original, hands-on Kubernetes exercises for CKAD, CKA and CKS — 17 per track — on one real local cluster.**
 
-K8s Learning Labs is a local exam-practice workstation. Pick a track on the launcher, get a real Kubernetes **v1.37.4** environment, a real **XFCE** desktop in the VM (via noVNC), a live SSH terminal, and automated grading with **partial credit**.
+K8s Learning Labs is an exam-practice workstation with **three support paths: macOS (Lima), Linux desktop (KVM/libvirt) and OpenShift Virtualization (KubeVirt)**. Pick a track on the launcher, get a real Kubernetes **v1.37.4** environment, a real **XFCE** desktop in the VM (via noVNC), a live SSH terminal, and automated grading with **partial credit**.
 
 > The questions, solutions, seed resources, validators and tests in this repository were authored for K8s Learning Labs. They are not copies of any exam provider's questions. The exercise domains are mapped to the publicly published Linux Foundation/CNCF certification competencies (see [Curriculum blueprint](docs/CURRICULUM.md)).
 
@@ -70,7 +70,7 @@ macOS: one 4 vCPU / 8 GiB / 50 GiB Ubuntu 24.04 VM, the web UI on
 # Fedora: libvirt-daemon-kvm libvirt-client qemu-kvm cloud-utils-cloud-localds genisoimage
 # Debian/Ubuntu package names are in docs/LINUX-KVM.md
 git clone https://github.com/calvarado2004/k8s-learning-labs.git
-cd k8s-learning-labs && git checkout linux-desktop
+cd k8s-learning-labs
 ./lab.sh up
 ```
 
@@ -91,7 +91,7 @@ On Linux the web UI runs in OpenShift and the lab VM is a KubeVirt
 
 ```bash
 git clone https://github.com/calvarado2004/k8s-learning-labs.git
-cd k8s-learning-labs && git checkout linux-desktop
+cd k8s-learning-labs
 oc login ...                               # cluster access that can create a project
 ./deploy/openshift/deploy.sh               # RBAC, state PVC, image build, Deployment, Routes, VM Template
 K8S_LAB_PLATFORM=openshift ./lab.sh up     # boots the KubeVirt VM and provisions CKAD (15-25 min first boot)

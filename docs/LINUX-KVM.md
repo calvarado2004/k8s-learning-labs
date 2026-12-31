@@ -70,7 +70,7 @@ storage pool rather than by writing to `/var/lib/libvirt/images` directly.
 
 ```bash
 git clone https://github.com/calvarado2004/k8s-learning-labs.git
-cd k8s-learning-labs && git checkout linux-desktop
+cd k8s-learning-labs
 ./lab.sh up
 ```
 

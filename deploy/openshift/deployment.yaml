@@ -38,7 +38,7 @@ spec:
             - name: K8S_LAB_REPO_URL
               value: https://github.com/calvarado2004/k8s-learning-labs.git
             - name: K8S_LAB_REPO_BRANCH
-              value: linux-desktop
+              value: main
           volumeMounts:
             - name: state
               mountPath: /opt/k8s-learning-labs/.state

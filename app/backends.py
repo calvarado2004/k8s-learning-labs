@@ -54,7 +54,7 @@ SETUP_FILE = ROOT / ".state" / "setup.json"
 RUN_DIR = ROOT / ".run"
 
 DEFAULT_REPO_URL = "https://github.com/calvarado2004/k8s-learning-labs.git"
-DEFAULT_REPO_BRANCH = "linux-desktop"
+DEFAULT_REPO_BRANCH = "main"
 DEFAULT_NOVNC_QUERY = "vnc.html?autoconnect=true&resize=remote&reconnect=true"
 
 
