@@ -8,7 +8,7 @@
 .venv/bin/python -m pytest -q
 ```
 
-It uses isolated temp state and a fake VM boundary; it does **not** touch a running VM or server. It covers catalogue integrity (51 unique authoritative exercises, all in official domains), validator coverage (17 functions per track), IaC manifest paths/versions, state/timer APIs, stop/resume lifecycle, weighted partial-credit logic and security/static branding checks. These tests need no Lima VM, browser or network.
+It uses isolated temp state and a fake VM boundary; it does **not** touch a running VM or server. It covers catalogue integrity (51 unique authoritative exercises, all in official domains), validator coverage (17 functions per track), IaC manifest paths/versions, state/timer APIs, stop/resume lifecycle, weighted partial-credit logic and security/static branding checks. These tests need no VM, browser or network (the VM boundary is faked); the golden-image metadata/template-rewrite tests are part of the same suite.
 
 ## Browser smokes (opt-in)
 
@@ -20,7 +20,7 @@ RUN_E2E=1 .venv/bin/pytest -q tests/e2e/test_live_e2e.py
 
 Requires the server on `http://127.0.0.1:8877` and the live VM. The module fixture brings a stopped VM up and waits for three Ready nodes. It runs the static IaC check, API health, launcher smoke (`tests/home_smoke.py`), simulator smoke (`tests/ui_smoke.py`) and Stop→Start (`tests/stop_resume_smoke.py`). The updated simulator smoke checks the embedded noVNC canvas/title, real keyboard input through the dock terminal, Field Guide, solution rendering, score, pause state and mobile layout. A final XFCE test checks both systemd services, XFCE processes, Notes/Terminal/Guide launchers, `/desktop` and noVNC availability.
 
-Browser tests need macOS Google Chrome at `/Applications/Google Chrome.app/Contents/MacOS/Google Chrome` plus Playwright in `.venv`.
+Browser tests need a Chromium/Chrome that Playwright can drive plus Playwright in `.venv` (the macOS helper uses the system Google Chrome path). The live tests speak to the active platform through `lab.sh` and the HTTP API; they have been exercised against the local Lima and KVM labs and the OpenShift deployment (see [VERIFICATION.md](VERIFICATION.md)).
 
 ## Per-exercise answer and grading validation (slow)
 
@@ -47,7 +47,7 @@ RUN_E2E=1 RUN_REBUILD=1 .venv/bin/pytest -q tests/e2e/test_rebuild_e2e.py
 RUN_E2E=1 RUN_REBUILD=1 .venv/bin/pytest -q tests/e2e/test_ui_deploy_e2e.py
 ```
 
-These recreate the VM from the IaC manifest (roughly 10–20 minutes depending on network), verify 17/17 baseline seeding is clean, and test the launcher's Destroy → Deploy from scratch flow. Use only when you are done with the current lab state.
+These recreate the VM from the IaC manifest (roughly 10–20 minutes depending on network when provisioning from scratch), verify 17/17 baseline seeding is clean, and test the launcher's Destroy → Deploy from scratch flow. Use only when you are done with the current lab state. With a golden image present a rebuild is normally 1–4 minutes; drop it first with `./lab.sh image delete` (or use `./lab.sh recreate <lab> --fresh`) for a true from-scratch run.
 
 ## Static checks
 

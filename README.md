@@ -20,7 +20,20 @@ K8s Learning Labs is an exam-practice workstation with **three support paths: ma
 
 ![Full-window XFCE desktop](docs/xfce-desktop.png)
 
-## Start it
+## Three support paths
+
+| Platform | Lab VM | Web UI | Guide |
+|---|---|---|---|
+| **macOS** | Lima VM (Apple Virtualization) | host `http://127.0.0.1:8877` | this section |
+| **Linux desktop** | KVM VM managed by libvirt (`qemu:///system`) | host `http://127.0.0.1:8877` | [Linux KVM desktop](docs/LINUX-KVM.md) |
+| **OpenShift** | KubeVirt `VirtualMachine` created from an OpenShift Template | an OpenShift Route (HTTPS) | [OpenShift / KubeVirt](docs/OPENSHIFT.md) |
+
+`lab.sh` picks the platform automatically: macOS → Lima; Linux → OpenShift when
+`oc` can see the lab Route, otherwise the local KVM VM; in-cluster → OpenShift.
+Set `K8S_LAB_PLATFORM=lima|kvm|openshift` to force one. All three share the same
+FastAPI UI, validators, seeds and golden-image workflow.
+
+## Start it (macOS / Lima)
 
 Requirements: macOS on Apple silicon with Lima (the original local flow), a Linux desktop with KVM/libvirt (the native Linux flow), **or** an OpenShift cluster with OpenShift Virtualization and the `oc` CLI; Python 3.9+, plus Google Chrome only if you run the browser smoke tests. The checked-in `.tools/` and `.venv/` are local, gitignored helpers.
 
@@ -30,7 +43,7 @@ cd ~/k8s-learning-labs
 open http://127.0.0.1:8877
 ```
 
-The first `up` takes several minutes: it creates a 4 vCPU / 8 GiB / 50 GiB Lima VM, installs Kubernetes v1.37.4, add-ons, the shared security tools, the XFCE desktop, then applies the CKAD starting state.
+The first `up` takes 15–25 minutes: it creates a 4 vCPU / 8 GiB / 50 GiB Ubuntu 24.04 VM (Lima here; KVM on Linux), installs Kubernetes v1.37.4, add-ons, the shared security tools, the XFCE desktop, then applies the CKAD starting state. A **golden image** is saved automatically afterwards, so later rebuilds skip this work (see below).
 
 | Surface | URL / command |
 |---|---|
@@ -40,7 +53,7 @@ The first `up` takes several minutes: it creates a 4 vCPU / 8 GiB / 50 GiB Lima 
 | Host-only noVNC forward | `127.0.0.1:16082` → VM `127.0.0.1:6080` |
 | VM | Lima `k8s-learning-lab`; repo mounted read-only at `/lab` |
 
-`./lab.sh down` stops the web server and VM without deleting the disk, cluster or progress. `./lab.sh up` brings it back. `./lab.sh destroy` deletes the VM (confirmation required; `--yes` for scripts). `./lab.sh recreate cks` validates the manifest, rebuilds the VM from zero and seeds that track. `./lab.sh status` and `./lab.sh url` give quick answers; `./lab.sh help` lists every command.
+`./lab.sh down` stops the web server and VM without deleting the disk, cluster or progress. `./lab.sh up` brings it back. `./lab.sh destroy` deletes the VM (confirmation required; `--yes` for scripts). `./lab.sh recreate cks` validates the manifest, rebuilds the VM and seeds that track from the golden image; add `--fresh` to discard the golden image and provision from scratch. `./lab.sh status` and `./lab.sh url` give quick answers; `./lab.sh help` lists every command.
 
 ## Golden images — fast rebuilds
 
@@ -171,11 +184,13 @@ The API and UI support these fields (`result.pointsEarned`, `maxPoints`); the sc
 ./lab.sh check 12                 # validator JSON for active track
 ./lab.sh check all                # all 17 validators, concise summary
 ./lab.sh logs
-./lab.sh recreate cks --yes
+./lab.sh recreate cks --yes          # rebuild from the golden image
+./lab.sh recreate cks --fresh        # discard the golden and reprovision from zero
+./lab.sh image status|save|delete    # golden image of the provisioned VM
 ./lab.sh web start|stop|restart|status|logs   # web only, via ./webui.sh too
 ```
 
-The web UI is a FastAPI/uvicorn server on `127.0.0.1:8877`; `./webui.sh` starts/stops only the web layer, not the VM. The real XFCE desktop is reachable in the simulator, or standalone at `/desktop`; its noVNC port inside the VM is localhost-only and is exposed on the host only through a `lab.sh up` SSH tunnel on port 16082. Stop/Destroy closes that tunnel; Start reopens it.
+On macOS and the Linux desktop the web UI is a FastAPI/uvicorn server on `127.0.0.1:8877`; `./webui.sh` starts/stops only the web layer, not the VM. On OpenShift it is a Deployment behind an HTTPS Route instead (see [OpenShift / KubeVirt](docs/OPENSHIFT.md)). On the local platforms the real XFCE desktop is reachable in the simulator, or standalone at `/desktop`; its noVNC port inside the VM is localhost-only and is exposed on the host only through a `lab.sh up` SSH tunnel on port 16082. Stop/Destroy closes that tunnel; Start reopens it. On OpenShift the desktop comes from the noVNC Route, relayed by the web pod's `/ws/novnc` endpoint.
 
 ## Testing
 
@@ -217,11 +232,14 @@ tools/lab_iac.py               manifest validator
 infra/labs/*.yaml              LabEnvironment manifests
 deploy/openshift/              OpenShift: VM Template, Dockerfile/BuildConfig, RBAC, Deployment, Routes, deploy.sh
 manifests/upstream/            community manifests + Gateway API CRDs (see third-party notices)
-docs/                          architecture, testing, provenance, curriculum, solutions, screenshots
+docs/ARCHITECTURE.md           deployment models, backends, lifecycle/state
 docs/LINUX-KVM.md              Linux desktop KVM/libvirt VM: prerequisites, layout, operations
 docs/GOLDEN-IMAGES.md           golden VM images for fast rebuilds (all three platforms)
 docs/K8S-UPGRADE.md             how to bump the pinned Kubernetes version later
 docs/OPENSHIFT.md              Linux/OpenShift Virtualization architecture and operations
+docs/TESTING.md                test layers and commands · docs/VERIFICATION.md: recorded results
+docs/CURRICULUM.md             exam domains, weights and topic lists · docs/*-SOLUTIONS.md: worked answers
+docs/PROVENANCE.md             provenance/third-party notes · docs/ADDING_A_LAB.md: author a new lab
 tests/                         quick unit/integration, browser smokes and opt-in live grading E2E
 THIRD_PARTY_NOTICES.md         third-party license boundaries (font, xterm, upstream manifests)
 LICENSE                        MIT for original project content
@@ -231,6 +249,6 @@ LICENSE                        MIT for original project content
 
 - `.state/exam.json` holds timer, flags and validator results; `.state/active-lab.txt` selects the track. `.state/setup.json` is the transient live build-progress payload.
 - Each seed begins with a complete cleanup of practice namespaces, PVs, StorageClasses, RuntimeClasses, CRDs, practice RBAC objects and changed node labels, then copies its new course assets before building the starting state. Shared infrastructure (cluster, Gateway API, CNI, XFCE) survives resets.
-- `Stop` preserves disk/cluster/score; `Destroy cluster…` wipes the VM and state; redeploy validates the manifest and rebuilds from zero. See [Architecture](docs/ARCHITECTURE.md).
+- `Stop` preserves disk/cluster/score; `Destroy cluster…` wipes the VM and state (the golden image is kept — delete it with `./lab.sh image delete`). Redeploy validates the manifest and rebuilds from zero unless a golden image is present (then it restores the provisioned VM quickly; `recreate --fresh` forces a fresh provision). See [Architecture](docs/ARCHITECTURE.md) and [Golden images](docs/GOLDEN-IMAGES.md).
 - These are independent study exercises, **not** a substitute for official training or an exam voucher. No real exam questions or answers are included.
 - The project code/content is MIT-licensed; bundled third-party components remain under their own licenses — see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and [Provenance](docs/PROVENANCE.md).

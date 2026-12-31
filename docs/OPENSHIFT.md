@@ -66,8 +66,9 @@ in [Linux KVM desktop](LINUX-KVM.md). macOS selects `lima`. Force one with
 | `switch`, `reset`, `check [n|all]` | same web API calls as on Lima |
 | `ssh [cmd]` | `oc exec` into the web pod, then SSH to the candidate account |
 | `web start|stop|restart|status|logs` | scales/restarts the web Deployment, shows `oc logs` |
-| `recreate <lab>` | destroys the VM, then activates that lab (recreates from the Template) |
-| `destroy` | deletes the VirtualMachine (the web UI and Template stay deployed) |
+| `recreate <lab>` | destroys the VM, then activates that lab — recreates from the **golden DataVolume** if present (fast); `--fresh` deletes the golden |
+| `image status\|save\|delete` | show / snapshot (CDI clone) / delete the golden DataVolume `k8s-learning-lab-golden` |
+| `destroy` | deletes the VirtualMachine (the web UI, Template and golden DataVolume stay deployed) |
 
 The first activation clones the Ubuntu DataVolume (usually under a minute) and
 then boots the VM. `cloud-init` creates the `candidate` account, clones this
@@ -217,4 +218,13 @@ requirements and present via `uvicorn[standard]`) and only runs on the
 
 ## Golden image
 
-First-boot provisioning is also cached as a golden image; see [GOLDEN-IMAGES.md](GOLDEN-IMAGES.md).
+After the first successful provisioning the server stops the VM and CDI-clones
+its DataVolume (`k8s-learning-lab`) into **`k8s-learning-lab-golden`**.  On a
+later rebuild `create_vm()` rewrites the processed Template so the VM's
+DataVolume template clones `source.pvc: k8s-learning-lab-golden` instead of the
+ubuntu DataSource.  `./lab.sh image status|save|delete` manage it, autosave runs
+after provisioning (`K8S_LAB_AUTOSAVE=0` disables), and `recreate --fresh`
+discards the golden image.  See [GOLDEN-IMAGES.md](GOLDEN-IMAGES.md).
+
+> Golden-image support on OpenShift is implemented and unit-tested; live
+> cluster verification is still pending (see [VERIFICATION.md](VERIFICATION.md)).

@@ -1,5 +1,8 @@
 # Verification record — 2026-12-29
 
+> Cumulative record: the newest runs are at the end. As of the main merge
+> (2026-12-30) the hermetic quick suite is `82 passed, 11 skipped`.
+
 Environment: macOS arm64; Lima VM `k8s-learning-lab`; Ubuntu 24.04; Kubernetes v1.37.4; 3 Ready nodes (`labs-control`, `labs-worker-1`, `labs-worker-2`); web UI `127.0.0.1:8877`; noVNC `127.0.0.1:16082`.
 
 ## Quick, hermetic suite
@@ -131,3 +134,32 @@ Screenshots: `docs/linux-kvm-launcher.png`, `docs/linux-kvm-simulator.png`.
 
 - Laptop quick suite: `75 passed, 11 skipped` after adding `httpx` to
   `requirements-dev.txt` (Starlette TestClient needs it on a fresh venv).
+
+## Main merge — three platforms on `main` + golden images (2026-12-30)
+
+- Merged `linux-kubevirt` and `linux-desktop` into `main`: they were linear
+  descendants of `main`, so this was a fast-forward to `5d7043d` plus the
+  follow-up `e36092c` (default VM repo branch → `main`, branch-checkout
+  instructions removed, docs unified). `origin/main` is at `e36092c`;
+  both feature-branch tips are ancestors of `main`.
+- Quick suite on `main`: **82 passed, 11 skipped** (includes the new
+  `tests/unit/test_golden.py` golden-metadata/template-rewrite tests).
+- **Lima golden image** (macOS): `lab.sh up` autosaved the golden after the
+  VM was running (`image status`: `platform lima`, `k8sVersion v1.37.4`).
+  `lab.sh recreate ckad --yes` with the golden → **1m0s** (the same command
+  without a golden took 10m41s); health `ready v1.37.4 3/3`, and the node AGE
+  (5h52m) showed it was the saved cluster. Bug found on the way: `limactl
+  delete` removes `~/.lima/<name>`, so the golden is now kept in
+  `~/.local/share/k8s-learning-labs/lima-golden/`.
+- **KVM golden image** (Linux laptop): autosave after `lab.sh up` created
+  `k8s-learning-lab-golden.qcow2` with recorded MAC `52:54:00:1b:85:ab` and
+  IP `192.168.124.55` (DHCP reservation); `lab.sh recreate ckad --yes`
+  restored it in **4m01s** (vs ~17 min fresh provision), same IP, health
+  ready 3/3.
+- **OpenShift golden image**: implemented (CDI DataVolume clone +
+  `source.pvc` DataVolume-template rewrite) and unit-tested; live cluster
+  verification pending (the ThinkStation deployment was left untouched
+  after the earlier noVNC verification).
+- Golden-image commands: `./lab.sh image status|save|delete`,
+  `./lab.sh recreate <lab> [--fresh]`; see `docs/GOLDEN-IMAGES.md` and the
+  Kubernetes-version notes in `docs/K8S-UPGRADE.md`.

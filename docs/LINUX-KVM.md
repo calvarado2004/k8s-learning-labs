@@ -94,8 +94,9 @@ The same lifecycle commands work as on macOS:
 | `./lab.sh status` | libvirt state, web UI, health, Kubernetes version |
 | `./lab.sh ssh` | `ssh candidate@<vm-ip>` (key `~/.local/share/k8s-learning-labs/kvm/id_ed25519`) |
 | `switch`, `reset`, `check` | same web API as Lima/OpenShift |
-| `recreate <lab>` | destroy the VM, create a fresh one from the cloud image, reseed |
-| `destroy` | undefine the domain and delete the overlay disk + seed ISO |
+| `recreate <lab>` | destroy the VM, recreate it from the **golden image** if present (fast), reseed; `--fresh` ignores/deletes the golden and provisions from the Ubuntu cloud image |
+| `image status\|save\|delete` | show / snapshot / drop the provisioned golden image (`<vm>-golden.qcow2`) |
+| `destroy` | undefine the domain and delete the overlay disk + seed ISO (golden image kept) |
 | `web …`, `logs` | local uvicorn process, same as Lima |
 
 ## What the backend does
@@ -107,9 +108,10 @@ The same lifecycle commands work as on macOS:
 |---|---|
 | libvirt domain | `k8s-learning-lab`, URI `qemu:///system`, machine q35, 4 vCPU, 8 GiB, host CPU passthrough |
 | base volume | `<vm>-base.qcow2` in pool `default` — the pristine Ubuntu cloud image (kept as a cache) |
-| root disk | `<vm>.qcow2` — 50 GiB qcow2 overlay backing onto the base volume |
+| root disk | `<vm>.qcow2` — 50 GiB qcow2 overlay backing onto the base volume (or the golden volume after a golden restore) |
+| golden image | `<vm>-golden.qcow2` — a clone of the provisioned disk, created after the first provisioning and used as the overlay backing on rebuilds; metadata (MAC/IP/k8sVersion) in `~/.local/share/k8s-learning-labs/kvm/golden.json` |
 | seed | `<vm>-seed.iso` — made with `cloud-localds`: `candidate` user, passwordless sudo, the VM SSH public key, hostname `labs-control` |
-| network | libvirt network `default` (DHCP lease → IPv4 read with `virsh domifaddr --source lease`) |
+| network | libvirt network `default` (DHCP lease → IPv4 read with `virsh domifaddr --source lease`); a stable MAC + DHCP reservation in `golden.json` keeps the IP (and kubeadm cert SAN) on golden restores |
 | guest access | `ssh -i ~/.local/share/k8s-learning-labs/kvm/id_ed25519 candidate@<ip>`; `sudo -n` for seeds/validators |
 | repository | `tar | ssh` copies this checkout to `/lab` on every ensure (not a mount) |
 | provisioning | `sudo -n bash /lab/setup/provision.sh` over SSH when `/opt/k8s-learning-lab/provisioned` is missing |
@@ -133,13 +135,18 @@ session inside the guest, reached through the SSH tunnel.
 | `K8S_LAB_KVM_IMAGE` | Ubuntu 24.04 amd64 cloud image (noble, 20261213) | cloud image URL |
 | `K8S_LAB_KVM_CPUS` / `K8S_LAB_KVM_MEMORY_MIB` / `K8S_LAB_KVM_DISK_GIB` | 4 / 8192 / 50 | VM shape (applies when the domain is defined) |
 | `K8S_LAB_KVM_TIMEOUT` | 1800 | `lab.sh up` wait budget in seconds |
+| `K8S_LAB_KVM_MAC` | `52:54:00:6b:38:4c` (first fresh create) | MAC used when no golden image has recorded one yet |
+| `K8S_LAB_AUTOSAVE` | `1` | set `0` to skip automatically saving the golden image |
 
 ## Destroy / rebuild
 
 `./lab.sh destroy` → `virsh undefine k8s-learning-lab` plus `vol-delete` of the
 root overlay and seed ISO. The base cloud image volume and the downloaded image
-cache are kept so the next `up` is fast. `./lab.sh recreate ckad` destroys the
-VM, creates a fresh one from the cloud image, provisions it and seeds CKAD.
+cache are kept so the next `up` is fast. The golden volume is also kept, so
+`./lab.sh recreate ckad` recreates the VM **from the golden image** in a few
+minutes and reseeds CKAD; `./lab.sh recreate ckad --fresh` (or
+`./lab.sh image delete`) forces a full reprovision from the cloud image.
+See [GOLDEN-IMAGES.md](GOLDEN-IMAGES.md).
 
 ## Troubleshooting
 
@@ -168,4 +175,11 @@ See [docs/VERIFICATION.md](VERIFICATION.md) for the exact Linux laptop run
 
 ## Golden image
 
-First-boot provisioning is also cached as a golden image; see [GOLDEN-IMAGES.md](GOLDEN-IMAGES.md).
+After the first successful provisioning the KVM backend saves
+`k8s-learning-lab-golden.qcow2` (plus `golden.json` with the MAC/IP/Kubernetes
+version) and `lab.sh` calls `./tools/lab_image.py autosave`. Later
+`./lab.sh recreate <lab>` builds the overlay on that golden volume and reuses
+the recorded MAC/DHCP reservation, so the cluster boots already provisioned
+with its previous IP — typically in ~4 minutes instead of ~17. `./lab.sh image
+status|save|delete` manage it; `recreate --fresh` discards it and reprovisions.
+Full details: [GOLDEN-IMAGES.md](GOLDEN-IMAGES.md).

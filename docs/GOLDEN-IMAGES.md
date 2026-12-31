@@ -71,7 +71,7 @@ For a new Kubernetes version see [K8S-UPGRADE.md](K8S-UPGRADE.md): the
 recommended route is to bump the pins and rebuild the golden once
 (`recreate --fresh`), after which all later rebuilds are fast again.
 
-## Video of the VM being copied while it runs?
+## Is the VM stopped while the image is copied?
 
 No — the VM is stopped for `image save`, so the disk snapshot is consistent.
 On KVM the golden is taken right after provisioning while the cluster is
@@ -87,7 +87,21 @@ delete` if you no longer need it.
 
 ## Verification status
 
-Linux KVM: tested end to end (save → `recreate` from golden → health, score
-and K8s version intact). Lima: tested end to end on macOS. OpenShift: the
-DataVolume clone path is implemented; live verification on the ThinkStation
-OpenShift deployment is tracked in [VERIFICATION.md](VERIFICATION.md).
+- **Lima (macOS)**: tested end to end — autosave after `lab.sh up`, then
+  `./lab.sh recreate ckad --yes` from the golden in **1m0s** (the same command
+  took 10m41s when the golden was missing). Health `ready`, 3/3 nodes; the
+  node AGE (5h52m) showed it was the saved cluster, not a fresh provision.
+- **KVM (Linux laptop)**: tested end to end — autosave after `lab.sh up`
+  (golden `k8s-learning-lab-golden.qcow2`, recorded MAC + IP 192.168.124.55),
+  then `./lab.sh recreate ckad --yes` in **4m01s** with the same IP and health
+  ready 3/3 (~17 min from cloud image).
+- **OpenShift (KubeVirt)**: the DataVolume-clone path is implemented and
+  unit-tested (golden metadata, template DataVolume source rewrite); live
+  cluster verification is still pending. See
+  [VERIFICATION.md](VERIFICATION.md).
+
+One real-run bug found and fixed: `limactl delete` removes the whole instance
+directory, so an early design that kept `disk.golden` inside
+`~/.lima/<name>/` lost the golden on recreate. The Lima golden now lives in
+`~/.local/share/k8s-learning-labs/lima-golden/` (override
+`K8S_LAB_LIMA_GOLDEN_DIR`).

@@ -7,7 +7,7 @@ UI and one disposable VM; every cluster, filesystem and desktop interaction
 happens inside that VM. On OpenShift both the web UI and the VM are
 cluster-native objects (see the OpenShift section below).
 
-## Deployment model
+## Deployment model (macOS / Lima)
 
 ```
 Mac browser (127.0.0.1:8877)
@@ -28,8 +28,9 @@ The host server listens on `127.0.0.1:8877` by default (`K8S_LAB_PORT`). The Lim
 
 ## OpenShift Virtualization platform (Linux)
 
-`app/backends.py` hides the VM boundary behind two backends. `LimaBackend`
-keeps the macOS flow (limactl shell, Lima SSH config, localhost noVNC tunnel).
+`app/backends.py` hides the VM boundary behind three backends. `LimaBackend`
+keeps the macOS flow (limactl shell, Lima SSH config, localhost noVNC tunnel);
+`KvmBackend` is the Linux-desktop flow (see the next section).
 `KubeVirtBackend` is selected automatically inside a pod
 (`KUBERNETES_SERVICE_HOST` set) or with `K8S_LAB_PLATFORM=openshift` and uses
 OpenShift-native objects:
@@ -48,7 +49,7 @@ OpenShift-native objects:
 The Template is posted to the `processedtemplates` OpenShift API and the
 returned objects are created with the dynamic client. The noVNC URL is read from
 the Route host by `GET /api/ui-config`, so the same static frontend works on
-both platforms. Because the OpenShift router closes an idle connection after
+all three platforms. Because the OpenShift router closes an idle connection after
 ~30 s, long POST handlers (activate, stop, destroy, reset, check, check-all)
 return a `StreamingResponse` that starts with a space and emits another space
 every 10 s while a worker thread does the real work; whitespace is valid JSON
@@ -78,9 +79,32 @@ native Linux-desktop counterpart of the Lima backend:
 - noVNC stay on `127.0.0.1:16082` via an SSH local forward identical to Lima.
 
 `lab.sh` picks the platform with `K8S_LAB_PLATFORM`, or automatically: macOS →
-`lima`, Linux → `openshift` when `oc` can see the lab Route, otherwise `kvm`.
-`docs/LINUX-KVM.md` documents prerequisites, volumes, env vars and
-troubleshooting.
+`lima`, Linux → `openshift` when `oc` can see the lab Route, otherwise `kvm`;
+inside an OpenShift pod `KUBERNETES_SERVICE_HOST` selects `openshift`.
+`app/backends.py::platform_name()` / `make_backend()` implement the same
+`lima` / `kvm` / `openshift` dispatch for the server. `docs/LINUX-KVM.md`
+documents prerequisites, volumes, env vars and troubleshooting.
+
+## Golden images
+
+The first-boot provisioning takes 15–25 minutes. After it succeeds each backend
+can save a **golden image** of the provisioned VM disk; later rebuilds boot it
+and skip provisioning. `lab.sh` calls `tools/lab_image.py autosave` after a
+successful provisioning, and also offers `image status|save|delete`;
+`recreate <lab>` uses the golden when present and `--fresh` discards it.
+
+| Backend | `save_golden()` | `create` with a golden |
+|---|---|---|
+| `LimaBackend` | stop instance, APFS-clone `~/.lima/<name>/disk` to `~/.local/share/k8s-learning-labs/lima-golden/disk` + `golden.json`, start again | after `limactl create`, copy the golden disk over the fresh instance disk before start |
+| `KvmBackend` | stop VM, `virsh vol-clone` the overlay to `<vm>-golden.qcow2` in the storage pool, write `golden.json` with the guest MAC/IP, restart | create the new overlay with the golden volume as backing; reuse the MAC + DHCP reservation so the guest IP (and kubeadm cert SAN) stays valid |
+| `KubeVirtBackend` | stop VM (`virtctl stop`), CDI-clone the VM PVC into DataVolume `<vm>-golden`, start again | rewrite the Template's DataVolume spec from the ubuntu DataSource to `source.pvc: <vm>-golden` |
+
+Golden files live outside the disposable VM instance (`limactl delete` removes
+the instance directory; libvirt pool volumes and the KubeVirt namespace
+survive the VM delete).  Metadata records `k8sVersion`, a repo commit and a
+creation timestamp.  Invalidating the image after a code/Kubernetes change is a
+manual step (`lab.sh image delete` / `recreate --fresh`).  Docs:
+[GOLDEN-IMAGES.md](GOLDEN-IMAGES.md), [K8S-UPGRADE.md](K8S-UPGRADE.md).
 
 ## Components
 
@@ -132,7 +156,7 @@ The VM runs an actual XFCE 4.18 session, not a browser imitation:
 - `tigervncserver@:1.service` starts Xtigervnc on `127.0.0.1:5901` with `SecurityTypes=None` and `localhost=yes`, running `xfce4-session`, `xfwm4`, `xfdesktop`, `xfce4-panel` as candidate.
 - `k8s-learning-labs-novnc.service` runs `websockify --web=/usr/share/novnc 0.0.0.0:6080 127.0.0.1:5901` (all interfaces so the OpenShift Service can reach it; the HTTP server itself is still only reachable through the Route or the Lima tunnel).
 - `lab.sh up` opens a host-only SSH forward `127.0.0.1:16082 → 127.0.0.1:6080`; the PID is in `.run/xfce-tunnel.pid`. `lab.sh down`, Stop and Destroy close it; `start_vm_and_wait()` runs `lab.sh up` and reopens it.
-- The simulator reads the noVNC URL from `GET /api/ui-config`: `http://127.0.0.1:16082/vnc.html…` on Lima, or the OpenShift Route on KubeVirt. `/desktop` is a full-window wrapper. The Lab Tools dock below the desktop can still open the browser SSH terminal, Field Guide, Solutions and Score overlays.
+- The simulator reads the noVNC URL from `GET /api/ui-config`: `http://127.0.0.1:16082/vnc.html…` on Lima and KVM, or the OpenShift Route on KubeVirt. `/desktop` is a full-window wrapper. The Lab Tools dock below the desktop can still open the browser SSH terminal, Field Guide, Solutions and Score overlays.
 - Desktop launchers: Terminal (`xfce4-terminal`), Lab Guide, Lab Notes (Mousepad on `/home/candidate/Lab-Notes.md`), plus XFCE's File System and Home icons. Theme: Greybird + elementary-XFCE; wallpaper set via xfconf; DPMS blanking disabled.
 - `setup/xfce-install.sh` is idempotent and called at the end of `setup/provision.sh`, so from-scratch rebuilds include the desktop.
 
@@ -144,6 +168,8 @@ Host state:
 - `.state/active-lab.txt` — selected track id.
 - `.state/setup.json` — live first-boot / deploy progress (state, step, total, title, detail). Absent when idle.
 - `.run/web.pid`, `.run/xfce-tunnel.pid` — local server and noVNC tunnel PIDs.
+- Golden image metadata: `~/.local/share/k8s-learning-labs/lima-golden/golden.json` + `disk` (Lima), `~/.local/share/k8s-learning-labs/kvm/golden.json` + the libvirt volume `<vm>-golden.qcow2` (KVM), DataVolume `k8s-learning-lab-golden` annotations (OpenShift). See [GOLDEN-IMAGES.md](GOLDEN-IMAGES.md).
+- On OpenShift the state directory is the 1 GiB PVC mounted at `/opt/k8s-learning-labs/.state`; the local PID/tunnel files are not used there.
 
 Important routes:
 
