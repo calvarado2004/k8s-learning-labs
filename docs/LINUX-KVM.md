@@ -164,3 +164,8 @@ VM, creates a fresh one from the cloud image, provisions it and seeds CKAD.
 See [docs/VERIFICATION.md](VERIFICATION.md) for the exact Linux laptop run
 (Fedora 45, libvirt 12.6, QEMU 11.1): VM create → cloud-init → provision →
 3 Ready nodes, `check-all`, a solved exercise, stop/start, and track switch.
+
+
+## Golden image
+
+First-boot provisioning is also cached as a golden image; see [GOLDEN-IMAGES.md](GOLDEN-IMAGES.md).

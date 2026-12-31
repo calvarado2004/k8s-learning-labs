@@ -82,8 +82,9 @@ def test_kvm_guest_ip_returns_none_without_a_lease(monkeypatch):
 @pytest.mark.unit
 def test_kvm_domain_xml_uses_the_pool_volumes_and_network():
     backend = backends.KvmBackend()
-    xml = backend._domain_xml()
+    xml = backend._domain_xml("52:54:00:6b:38:4c")
     assert "machine='q35'" in xml
+    assert "<mac address='52:54:00:6b:38:4c'/>" in xml
     assert f"<source pool='{backend.pool}' volume='{backend.disk_volume}'/>" in xml
     assert f"<source pool='{backend.pool}' volume='{backend.seed_volume}'/>" in xml
     assert f"<source network='{backend.network}'/>" in xml

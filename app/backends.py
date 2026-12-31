@@ -258,6 +258,93 @@ class LimaBackend:
         return f"http://127.0.0.1:{port}/{DEFAULT_NOVNC_QUERY}"
 
 
+    # -- golden image ------------------------------------------------------
+    def _golden_paths(self) -> tuple[Path, Path, Path]:
+        # The golden file must NOT live inside ~/.lima/<name>/: `limactl delete`
+        # removes that whole directory (which would take the golden with it).
+        disk = Path.home() / ".lima" / self.vm_name / "disk"
+        golden_dir = Path(os.environ.get(
+            "K8S_LAB_LIMA_GOLDEN_DIR",
+            str(Path.home() / ".local" / "share" / "k8s-learning-labs" / "lima-golden")))
+        return disk, golden_dir / "disk", golden_dir / "golden.json"
+
+    def has_golden(self) -> bool:
+        _, golden, meta = self._golden_paths()
+        return golden.is_file() and meta.is_file()
+
+    def golden_info(self) -> dict[str, Any]:
+        _, golden, meta = self._golden_paths()
+        if not self.has_golden():
+            return {"available": False, "platform": "lima"}
+        try:
+            data = json.loads(meta.read_text())
+        except (OSError, ValueError):
+            return {"available": False, "platform": "lima"}
+        data = dict(data)
+        data["available"] = True
+        data["platform"] = "lima"
+        return data
+
+    def delete_golden(self) -> None:
+        _, golden, meta = self._golden_paths()
+        for path in (golden, meta):
+            try:
+                path.unlink()
+            except OSError:
+                pass
+
+    @staticmethod
+    def _copy_disk(src: Path, dst: Path) -> None:
+        """Clone a raw disk file, using the APFS clonefile shortcut when possible."""
+        try:
+            dst.unlink()
+        except OSError:
+            pass
+        proc = subprocess.run(["cp", "-c", str(src), str(dst)], text=True,
+                              capture_output=True, timeout=900)
+        if proc.returncode != 0:
+            shutil.copyfile(str(src), str(dst))
+
+    def save_golden(self, timeout: int = 900) -> None:
+        """Keep a copy of the provisioned Lima disk as the reusable golden image."""
+        disk, golden, meta_file = self._golden_paths()
+        if not disk.is_file():
+            raise BackendError("no Lima disk exists to save as a golden image")
+        was_running = self.state() == "running"
+        version = ""
+        if was_running:
+            proc = self.run(["test", "-f", "/opt/k8s-learning-lab/provisioned"], timeout=20)
+            if proc.returncode != 0:
+                raise BackendError("the Lima VM is not provisioned yet; cannot save a golden image")
+            try:
+                ver = self.run(["kubectl", "version", "-o", "json"], timeout=30)
+                if ver.returncode == 0:
+                    version = str(json.loads(ver.stdout).get("serverVersion", {}).get("gitVersion") or "")
+            except Exception:
+                pass
+            proc = subprocess.run([limactl_binary(), "stop", self.vm_name],
+                                  text=True, capture_output=True, timeout=timeout)
+            if proc.returncode != 0 and self.state() != "stopped":
+                raise BackendError((proc.stderr or proc.stdout)[-1000:])
+        golden.parent.mkdir(parents=True, exist_ok=True)
+        self._copy_disk(disk, golden)
+        try:
+            commit = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--short", "HEAD"],
+                                    text=True, capture_output=True, timeout=10).stdout.strip()
+        except Exception:
+            commit = ""
+        meta = {"platform": "lima", "createdAt": int(time.time() * 1000),
+                "k8sVersion": version, "commit": commit, "disk": str(golden)}
+        tmp = meta_file.with_suffix(".tmp")
+        tmp.write_text(json.dumps(meta, indent=2) + "\n")
+        tmp.replace(meta_file)
+        if was_running:
+            proc = subprocess.run([limactl_binary(), "start", "--tty=false", self.vm_name],
+                                  text=True, capture_output=True, timeout=timeout)
+            if proc.returncode != 0:
+                raise BackendError((proc.stderr or proc.stdout)[-1000:])
+
+
 # --------------------------------------------------------------------------- KVM
 
 DEFAULT_UBUNTU_CLOUD_IMAGE = (
@@ -293,6 +380,8 @@ class KvmBackend:
         self.base_volume = f"{self.vm_name}-base.qcow2"
         self.disk_volume = f"{self.vm_name}.qcow2"
         self.seed_volume = f"{self.vm_name}-seed.iso"
+        self.golden_volume = f"{self.vm_name}-golden.qcow2"
+        self.golden_meta = self.state_dir / "golden.json"
         self._ip_cache: Optional[tuple[str, float]] = None
 
     # -- libvirt plumbing --------------------------------------------------
@@ -417,7 +506,7 @@ ssh_pwauth: false
         self._create_volume_from_file(
             self.seed_volume, seed_iso, seed_iso.stat().st_size, "raw")
 
-    def _domain_xml(self) -> str:
+    def _domain_xml(self, mac: str) -> str:
         return f"""<domain type='kvm'>
   <name>{self.vm_name}</name>
   <title>K8s Learning Labs</title>
@@ -447,6 +536,7 @@ ssh_pwauth: false
       <readonly/>
     </disk>
     <interface type='network'>
+      <mac address='{mac}'/>
       <source network='{self.network}'/>
       <model type='virtio'/>
     </interface>
@@ -464,18 +554,25 @@ ssh_pwauth: false
         self.state_dir.mkdir(parents=True, exist_ok=True)
         self._ensure_ssh_key()
         self._ensure_base_volume()
+        golden = self._golden_info()
+        backing = self.golden_volume if golden else self.base_volume
         if self._volume_exists(self.disk_volume):
             self._delete_volume(self.disk_volume)
         self._virsh(
             "vol-create-as", self.pool, self.disk_volume, f"{KVM_DISK_GIB}G",
             "--format", "qcow2",
-            "--backing-vol", self.base_volume,
+            "--backing-vol", backing,
             "--backing-vol-format", "qcow2",
             timeout=120,
         )
         self._create_seed_iso()
+        mac = ((golden or {}).get("mac")
+               or os.environ.get("K8S_LAB_KVM_MAC", "52:54:00:6b:38:4c"))
+        # A stable MAC + libvirt DHCP reservation keeps the guest IP (and the
+        # kubeadm API-server certificate SANs) identical after a golden restore.
+        self._ensure_dhcp_reservation(mac, (golden or {}).get("ip"))
         xml_file = self.state_dir / f"{self.vm_name}.xml"
-        xml_file.write_text(self._domain_xml())
+        xml_file.write_text(self._domain_xml(mac))
         self._virsh("define", str(xml_file), timeout=120)
 
     # -- guest access ------------------------------------------------------
@@ -528,6 +625,142 @@ ssh_pwauth: false
         if not ip:
             raise BackendError("The KVM VM is not running (no IP address)")
         return self._ssh_command_for(ip, tty=True) + ["bash", "-l"]
+
+    # -- golden image ------------------------------------------------------
+    def _golden_info(self) -> Optional[dict[str, Any]]:
+        try:
+            data = json.loads(self.golden_meta.read_text())
+        except (OSError, ValueError):
+            return None
+        if not isinstance(data, dict) or not self._volume_exists(self.golden_volume):
+            return None
+        return data
+
+    def has_golden(self) -> bool:
+        return self._golden_info() is not None
+
+    def golden_info(self) -> dict[str, Any]:
+        info = self._golden_info()
+        if not info:
+            return {"available": False, "platform": "kvm"}
+        out = dict(info)
+        out["available"] = True
+        out["platform"] = "kvm"
+        return out
+
+    def delete_golden(self) -> None:
+        if self._volume_exists(self.golden_volume):
+            self._virsh("vol-delete", "--pool", self.pool, self.golden_volume,
+                        timeout=120, check=False)
+        try:
+            self.golden_meta.unlink()
+        except OSError:
+            pass
+
+    def _vm_mac(self) -> str:
+        xml = self._virsh("dumpxml", self.vm_name).stdout
+        match = re.search(r"<mac address=['\"]([^'\"]+)['\"]", xml)
+        if not match:
+            raise BackendError("could not read the VM MAC address from the libvirt XML")
+        return match.group(1)
+
+    def _ensure_dhcp_reservation(self, mac: str, ip: Optional[str] = None) -> str:
+        """Give the VM a stable libvirt DHCP reservation and return the IP."""
+        import ipaddress
+        import xml.etree.ElementTree as ET
+
+        root = ET.fromstring(self._virsh("net-dumpxml", self.network).stdout)
+        hosts = root.findall("./ip/dhcp/host")
+        for host in hosts:
+            if (host.get("mac") or "").lower() == mac.lower():
+                return host.get("ip") or ""
+        used = {host.get("ip") for host in hosts if host.get("ip")}
+        if not ip:
+            for ipnode in root.findall("./ip"):
+                address = ipnode.get("address") or ""
+                if not address or ":" in address:
+                    continue
+                prefix = ipnode.get("prefix") or "24"
+                rng = ipnode.find("./dhcp/range")
+                if rng is None:
+                    continue
+                start, end = rng.get("start"), rng.get("end")
+                if not start or not end:
+                    continue
+                for number in range(int(ipaddress.ip_address(end)),
+                                    int(ipaddress.ip_address(start)) - 1, -1):
+                    candidate = str(ipaddress.ip_address(number))
+                    if candidate != address and candidate not in used:
+                        ip = candidate
+                        break
+                if ip:
+                    break
+        if not ip:
+            raise BackendError(
+                f"could not find a free address in libvirt network {self.network!r}")
+        host_xml = f"<host mac='{mac}' name='{self.vm_name}' ip='{ip}'/>"
+        self._virsh("net-update", self.network, "add", "ip-dhcp-host", host_xml,
+                    "--live", "--config", timeout=60)
+        return ip
+
+    def _k8s_version(self) -> str:
+        try:
+            proc = self.run(["kubectl", "version", "-o", "json"], timeout=30)
+            if proc.returncode == 0:
+                return str(json.loads(proc.stdout).get("serverVersion", {}).get("gitVersion") or "")
+        except Exception:
+            pass
+        return ""
+
+    @staticmethod
+    def _repo_commit() -> str:
+        try:
+            proc = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--short", "HEAD"],
+                                  text=True, capture_output=True, timeout=10)
+            return proc.stdout.strip() if proc.returncode == 0 else ""
+        except Exception:
+            return ""
+
+    def save_golden(self, timeout: int = 900) -> None:
+        """Snapshot the current provisioned VM disk as the reusable golden image.
+
+        The VM is stopped for the volume clone, then started again.  The guest
+        MAC and DHCP reservation are recorded/reused so the kubeadm
+        certificates remain valid when a golden image is restored.
+        """
+        if not self.exists():
+            raise BackendError("no KVM VM exists to save as a golden image")
+        if self.run(["test", "-f", "/opt/k8s-learning-lab/provisioned"],
+                    timeout=20).returncode != 0:
+            raise BackendError("the VM is not provisioned yet; cannot save a golden image")
+        ip = self.guest_ip(refresh=True) or self.wait_for_ip(60)
+        mac = self._vm_mac()
+        version = self._k8s_version()
+        was_running = self.state() == "running"
+        if was_running:
+            self.stop(timeout=300)
+        try:
+            self._delete_volume(self.golden_volume)
+            self._virsh("vol-clone", "--pool", self.pool, self.disk_volume,
+                        self.golden_volume, timeout=timeout)
+            self._ensure_dhcp_reservation(mac, ip)
+            meta = {
+                "platform": "kvm",
+                "createdAt": int(time.time() * 1000),
+                "k8sVersion": version,
+                "commit": self._repo_commit(),
+                "mac": mac,
+                "ip": ip,
+                "sizeGiB": KVM_DISK_GIB,
+                "volume": self.golden_volume,
+            }
+            tmp = self.golden_meta.with_suffix(".tmp")
+            tmp.write_text(json.dumps(meta, indent=2) + "\n")
+            tmp.replace(self.golden_meta)
+        finally:
+            if was_running:
+                self.start(timeout=600)
+                self.wait_cluster_ready(timeout=600)
 
     # -- lifecycle ---------------------------------------------------------
     def wait_for_ip(self, timeout: int = 180) -> str:
@@ -1068,12 +1301,140 @@ class KubeVirtBackend:
     def create_vm(self) -> None:
         """Process the OpenShift Template and create its objects."""
         objects = self._process_template()
+        if self.has_golden():
+            # Boot from the provisioned golden PVC: swap the Ubuntu DataSource
+            # clone for a clone of the golden DataVolume (same storage spec).
+            for obj in objects:
+                if obj.get("kind") != "VirtualMachine":
+                    continue
+                for template_dv in (obj.get("spec") or {}).get("dataVolumeTemplates", []) or []:
+                    dv_spec = template_dv.setdefault("spec", {})
+                    dv_spec.pop("sourceRef", None)
+                    dv_spec["source"] = {
+                        "pvc": {"name": self.golden_name, "namespace": self.namespace}
+                    }
         # The cloud-init Secret must exist before the VM is scheduled.
         objects.sort(key=lambda item: 0 if item.get("kind") == "Secret" else 1)
         for obj in objects:
             if obj.get("kind") in (None, ""):
                 continue
             self._create_object(obj)
+
+    # -- golden image ------------------------------------------------------
+    @property
+    def golden_name(self) -> str:
+        return f"{self.vm_name}-golden"
+
+    def _golden_dv(self) -> Optional[dict[str, Any]]:
+        from kubernetes.client.rest import ApiException
+
+        custom, _, _ = self._clients()
+        try:
+            return custom.get_namespaced_custom_object(
+                "cdi.kubevirt.io", "v1beta1", self.namespace, "datavolumes", self.golden_name)
+        except ApiException as exc:
+            if exc.status == 404:
+                return None
+            raise BackendError(f"Kubernetes API error: {exc.reason or exc}")
+
+    def has_golden(self) -> bool:
+        try:
+            dv = self._golden_dv()
+        except Exception:
+            return False
+        return bool(dv) and str((dv.get("status") or {}).get("phase")) == "Succeeded"
+
+    def golden_info(self) -> dict[str, Any]:
+        try:
+            dv = self._golden_dv()
+        except Exception:
+            dv = None
+        if not dv or str((dv.get("status") or {}).get("phase")) != "Succeeded":
+            return {"available": False, "platform": "openshift"}
+        ann = (dv.get("metadata") or {}).get("annotations") or {}
+        return {
+            "available": True, "platform": "openshift", "name": self.golden_name,
+            "k8sVersion": ann.get("k8s-learning-lab/k8s-version", ""),
+            "commit": ann.get("k8s-learning-lab/commit", ""),
+            "createdAt": ann.get("k8s-learning-lab/created-at", ""),
+            "namespace": self.namespace,
+        }
+
+    def delete_golden(self) -> None:
+        from kubernetes.client.rest import ApiException
+
+        custom, _, _ = self._clients()
+        if self._golden_dv() is None:
+            return
+        try:
+            custom.delete_namespaced_custom_object(
+                "cdi.kubevirt.io", "v1beta1", self.namespace, "datavolumes", self.golden_name)
+        except ApiException as exc:
+            if exc.status != 404:
+                raise BackendError(f"Deleting the golden DataVolume failed: {exc.reason or exc}")
+        deadline = time.monotonic() + 180
+        while time.monotonic() < deadline:
+            if self._golden_dv() is None:
+                return
+            time.sleep(2)
+
+    def save_golden(self, timeout: int = 900) -> None:
+        """Clone the provisioned VM PVC into a reusable golden DataVolume."""
+        custom, _, _ = self._clients()
+        if not self.exists():
+            raise BackendError("no KubeVirt VM exists to save as a golden image")
+        try:
+            vm_dv = custom.get_namespaced_custom_object(
+                "cdi.kubevirt.io", "v1beta1", self.namespace, "datavolumes", self.vm_name)
+        except Exception as exc:
+            raise BackendError(f"Could not read the VM DataVolume: {exc}")
+        storage = json.loads(json.dumps((vm_dv.get("spec") or {}).get("storage") or {
+            "resources": {"requests": {"storage": "30Gi"}}}))
+        version = ""
+        try:
+            proc = self.run(["kubectl", "version", "-o", "json"], timeout=30)
+            if proc.returncode == 0:
+                version = str(json.loads(proc.stdout).get("serverVersion", {}).get("gitVersion") or "")
+        except Exception:
+            pass
+        was_running = self.state() == "running"
+        if was_running:
+            self.stop(timeout=300)
+        try:
+            self.delete_golden()
+            body = {
+                "apiVersion": "cdi.kubevirt.io/v1beta1",
+                "kind": "DataVolume",
+                "metadata": {
+                    "name": self.golden_name,
+                    "labels": {"app": "k8s-learning-lab", "k8s-learning-lab/golden": "true"},
+                    "annotations": {
+                        "k8s-learning-lab/k8s-version": version,
+                        "k8s-learning-lab/created-at": str(int(time.time() * 1000)),
+                    },
+                },
+                "spec": {
+                    "source": {"pvc": {"name": self.vm_name, "namespace": self.namespace}},
+                    "storage": storage,
+                },
+            }
+            custom.create_namespaced_custom_object(
+                "cdi.kubevirt.io", "v1beta1", self.namespace, "datavolumes", body)
+            deadline = time.monotonic() + timeout
+            while time.monotonic() < deadline:
+                dv = self._golden_dv()
+                phase = str(((dv or {}).get("status") or {}).get("phase") or "")
+                if phase == "Succeeded":
+                    break
+                if phase == "Failed":
+                    raise BackendError("the golden DataVolume clone failed")
+                time.sleep(4)
+            else:
+                raise BackendTimeout("the golden DataVolume clone did not finish in time")
+        finally:
+            if was_running:
+                self.start(timeout=900)
+                self.wait_for_ssh(timeout=300)
 
     def ensure_running(self, timeout: int = 1800) -> None:
         """Create the VM if needed, boot it, wait for provisioned Kubernetes."""
@@ -1097,6 +1458,12 @@ class KubeVirtBackend:
             # A power cycle needs the worker containers and add-ons to settle.
             self.wait_cluster_ready(timeout=600)
         clear_setup()
+        if not self.has_golden() and os.environ.get("K8S_LAB_AUTOSAVE", "1") != "0":
+            try:
+                print("Saving a golden DataVolume of the provisioned VM (one-time) ...", flush=True)
+                self.save_golden(timeout=min(900, max(120, int(timeout))))
+            except Exception as exc:  # a cache failure must never break a working lab
+                print(f"warning: could not save golden image: {exc}", flush=True)
 
     # -- desktop / noVNC ---------------------------------------------------
     def close_desktop_tunnel(self) -> None:

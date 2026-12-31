@@ -279,6 +279,7 @@ cmd_up_openshift() {
   say "Activating $(upper "$lab") 2026 through the web UI (KubeVirt VM + cluster seed)"
   curl "${CURL_OPTS[@]}" --max-time 2400 -X POST "$URL/api/labs/$lab/activate" >/dev/null || rc=$?
   (( rc == 0 )) || fail "Activation failed; inspect: oc logs deployment/k8s-learning-lab-web -n $NAMESPACE"
+  "$KVM_PY" "$ROOT/tools/lab_image.py" autosave >/dev/null 2>&1 || true
   local novnc_host
   novnc_host=$(oc get route k8s-learning-lab-novnc -n "$NAMESPACE" -o jsonpath='{.spec.host}' 2>/dev/null || true)
   printf '\n  K8s Learning Labs is ready\n  UI:       %s\n  noVNC:    https://%s/vnc.html\n  Active:   %s 2026\n  VM:       %s (KubeVirt, namespace %s)\n  SSH:      %s ssh\n\n' \
@@ -303,6 +304,7 @@ cmd_up_kvm() {
     setup_write "failed" 2 6 "KVM VM preparation failed" "Inspect the terminal and libvirt logs, then retry"
     fail "The KVM VM could not be prepared"
   fi
+  "$KVM_PY" "$ROOT/tools/lab_image.py" autosave >/dev/null 2>&1 || true
   setup_clear
   start_desktop_tunnel
   local version active_lab_label
@@ -332,6 +334,13 @@ cmd_up() {
   if ! vm_exists; then
     say "Creating Lima VM k8s-learning-lab (Ubuntu 24.04, 4 vCPU, 8 GiB, 50 GiB)"
     "$LIMACTL" create --tty=false --name "$VM_NAME" "$ROOT/lima/ckad.yaml"
+    LIMA_GOLDEN_DIR="${K8S_LAB_LIMA_GOLDEN_DIR:-$HOME/.local/share/k8s-learning-labs/lima-golden}"
+    if [[ -f "$LIMA_GOLDEN_DIR/disk" && -f "$LIMA_GOLDEN_DIR/golden.json" ]]; then
+      say "Restoring the provisioned golden disk (skips first-boot provisioning)"
+      rm -f "$HOME/.lima/$VM_NAME/disk"
+      cp -c "$LIMA_GOLDEN_DIR/disk" "$HOME/.lima/$VM_NAME/disk" 2>/dev/null || \
+        cp "$LIMA_GOLDEN_DIR/disk" "$HOME/.lima/$VM_NAME/disk"
+    fi
   fi
   "$LIMACTL" start --tty=false "$VM_NAME" >/dev/null
   if ! vm_exec test -f /opt/k8s-learning-lab/provisioned >/dev/null 2>&1; then
@@ -365,6 +374,7 @@ cmd_up() {
   fi
   start_web
   setup_clear
+  "$KVM_PY" "$ROOT/tools/lab_image.py" autosave >/dev/null 2>&1 || true
   start_desktop_tunnel
   local version
   version=$(vm_exec kubectl version -o json 2>/dev/null | /usr/bin/python3 -c 'import json,sys; print(json.load(sys.stdin)["serverVersion"]["gitVersion"])' 2>/dev/null || true)
@@ -723,6 +733,14 @@ cmd_check() {
   fi
 }
 
+cmd_image() {
+  local action="${1:-status}"
+  case "$action" in
+    status|save|delete|autosave) "$KVM_PY" "$ROOT/tools/lab_image.py" "$action" ;;
+    *) fail "Usage: ./lab.sh image [status|save|delete]" ;;
+  esac
+}
+
 cmd_logs() {
   if [[ "$PLATFORM" == "openshift" ]]; then
     require_openshift
@@ -824,17 +842,23 @@ cmd_destroy() {
 cmd_recreate() {
   local -a rest=()
   ASSUME_YES=0
+  FRESH=0
   local arg
   for arg in "$@"; do
     case "$arg" in
       --yes|-y) ASSUME_YES=1 ;;
+      --fresh|--from-scratch) FRESH=1 ;;
       *) rest+=("$arg") ;;
     esac
   done
-  (( ${#rest[@]} <= 1 )) || fail "Usage: ./lab.sh recreate <ckad|cka|cks> [--yes]"
+  (( ${#rest[@]} <= 1 )) || fail "Usage: ./lab.sh recreate <ckad|cka|cks> [--yes] [--fresh]"
   local target="${rest[0]:-$(active_lab_id)}"
   [[ "$target" == "ckad" || "$target" == "cka" || "$target" == "cks" ]] || \
-    fail "Usage: ./lab.sh recreate <ckad|cka|cks> [--yes]"
+    fail "Usage: ./lab.sh recreate <ckad|cka|cks> [--yes] [--fresh]"
+  if [[ "$FRESH" == "1" ]]; then
+    say "Discarding the golden image so this rebuild provisions from scratch"
+    "$KVM_PY" "$ROOT/tools/lab_image.py" delete >/dev/null 2>&1 || true
+  fi
   if [[ "$PLATFORM" == "openshift" ]]; then
     local lab
     lab=$(active_lab_id)
@@ -927,7 +951,8 @@ Usage: ./lab.sh <command> [args]
   ssh [command]  Open a shell in the VM, or run one command there
   switch <lab>   Reseed and activate ckad, cka or cks
   reset [lab]    Delete and reseed the active lab; reset the timer
-  recreate <lab> Destroy the VM, deploy that lab's IaC spec, start provisioning (destructive)
+  recreate <lab> Destroy and rebuild the VM (reuses the golden image; add --fresh to reprovision)
+  image [action] Show/save/delete the provisioned golden image (status|save|delete)
   destroy        Destroy the VM, active lab, score and timer (destructive)
   test [layer]   Run pytest: quick (default), unit, integration, e2e, all, answer-keys, rebuild, ui-deploy
   check [n|all]  Run one validator (1-17) or every validator
@@ -959,6 +984,7 @@ main() {
     switch|use|lab) cmd_switch "$@" ;;
     check) cmd_check "$@" ;;
     logs) cmd_logs "$@" ;;
+    image|golden|snapshot) cmd_image "$@" ;;
     test|tests) cmd_test "$@" ;;
     web|ui|webui) cmd_web "$@" ;;
     ssh|shell) cmd_ssh "$@" ;;

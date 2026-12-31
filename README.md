@@ -42,6 +42,23 @@ The first `up` takes several minutes: it creates a 4 vCPU / 8 GiB / 50 GiB Lima 
 
 `./lab.sh down` stops the web server and VM without deleting the disk, cluster or progress. `./lab.sh up` brings it back. `./lab.sh destroy` deletes the VM (confirmation required; `--yes` for scripts). `./lab.sh recreate cks` validates the manifest, rebuilds the VM from zero and seeds that track. `./lab.sh status` and `./lab.sh url` give quick answers; `./lab.sh help` lists every command.
 
+## Golden images — fast rebuilds
+
+After the first successful provisioning the platform saves a **golden image**
+of the ready lab VM; later `./lab.sh recreate <lab>` rebuilds boot it and skip
+the 15–25 minute provisioning (normally 1–3 minutes). Same workflow on all
+three platforms (Lima disk copy, KVM qcow2 golden volume, OpenShift CDI
+DataVolume clone).
+
+```bash
+./lab.sh image status            # is a golden saved? k8sVersion / commit
+./lab.sh recreate ckad           # fast rebuild, uses the golden image
+./lab.sh recreate ckad --fresh   # discard the golden image and reprovision
+```
+
+See [Golden images](docs/GOLDEN-IMAGES.md) and
+[Kubernetes upgrades](docs/K8S-UPGRADE.md).
+
 ## Linux desktop with KVM (libvirt)
 
 On a Linux workstation the local VM path uses a normal KVM virtual machine via
@@ -202,6 +219,8 @@ deploy/openshift/              OpenShift: VM Template, Dockerfile/BuildConfig, R
 manifests/upstream/            community manifests + Gateway API CRDs (see third-party notices)
 docs/                          architecture, testing, provenance, curriculum, solutions, screenshots
 docs/LINUX-KVM.md              Linux desktop KVM/libvirt VM: prerequisites, layout, operations
+docs/GOLDEN-IMAGES.md           golden VM images for fast rebuilds (all three platforms)
+docs/K8S-UPGRADE.md             how to bump the pinned Kubernetes version later
 docs/OPENSHIFT.md              Linux/OpenShift Virtualization architecture and operations
 tests/                         quick unit/integration, browser smokes and opt-in live grading E2E
 THIRD_PARTY_NOTICES.md         third-party license boundaries (font, xterm, upstream manifests)

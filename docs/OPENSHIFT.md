@@ -213,3 +213,8 @@ parameters (or accept the reconnects); the default discovery builds them from
 the two Routes. The relay needs the `websockets` Python package (added to
 requirements and present via `uvicorn[standard]`) and only runs on the
 `openshift` backend.
+
+
+## Golden image
+
+First-boot provisioning is also cached as a golden image; see [GOLDEN-IMAGES.md](GOLDEN-IMAGES.md).
