@@ -1,0 +1,16 @@
+apiVersion: batch/v1beta1
+kind: CronJob
+metadata:
+  name: nightly-digest
+  namespace: ckadb-observe
+spec:
+  schedule: "0 3 * * *"
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: OnFailure
+          containers:
+          - name: digest
+            image: busybox:1.36
+            command: ["/bin/sh", "-c", "echo daily-digest"]

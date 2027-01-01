@@ -12,7 +12,7 @@ Environment: macOS arm64; Lima VM `k8s-learning-lab`; Ubuntu 24.04; Kubernetes v
 40 passed, 11 skipped in 0.45s
 ```
 
-It covers catalogue integrity, 17 validator functions per track, manifest paths, all 51 per-exercise answer files, weighted partial-credit logic, the originality audit, timers/lifecycle APIs and UI invariants. No VM is touched.
+It covers catalogue integrity, 17 validator functions per track, manifest paths, all 68 per-exercise answer files, weighted partial-credit logic, the originality audit, timers/lifecycle APIs and UI invariants. No VM is touched.
 
 ## Live browser E2E
 
@@ -56,7 +56,7 @@ Additional live checks performed during development:
 
 ```text
 .venv/bin/python tools/audit_originality.py
-scenarios=51 unique_titles=51 official_domains=16 legacy_hits=0 answer_scripts=51
+scenarios=68 unique_titles=51 official_domains=16 legacy_hits=0 answer_scripts=68
 AUDIT OK: original catalogue, complete validators/answers, MIT and third-party notices, no legacy markers
 ```
 
@@ -163,3 +163,47 @@ Screenshots: `docs/linux-kvm-launcher.png`, `docs/linux-kvm-simulator.png`.
 - Golden-image commands: `./lab.sh image status|save|delete`,
   `./lab.sh recreate <lab> [--fresh]`; see `docs/GOLDEN-IMAGES.md` and the
   Kubernetes-version notes in `docs/K8S-UPGRADE.md`.
+
+## CKAD B — a new 17-exercise CKAD set (2026-12-31)
+
+The original CKAD set is now presented as **CKAD A** (same lab id `ckad`).
+**CKAD B** is a new, independent lab (`ckadb`) authored against the same
+official CKAD domain map:
+
+- Application Design and Build (4): multi-stage image build + Deployment,
+  DaemonSet on every node, 3-completion Job, memory-backed emptyDir.
+- Application Deployment (3): rollout undo, Helm chart install with value
+  overrides, Kustomize overlay completion.
+- Application Observability and Maintenance (3): startup/readiness probes,
+  CrashLoopBackOff command repair, retired CronJob API fix.
+- Application Environment, Configuration and Security (4): envFrom
+  ConfigMap+Secret, LimitRange defaults, ServiceAccount RBAC, Secret as env +
+  0400 volume.
+- Services and Networking (3): broken Service repair, egress NetworkPolicy,
+  path-based Ingress with rewrite-target.
+
+New files: `tools/curriculum_ckadb.py`, `data/ckadb/scenarios.json`,
+`setup/seed_ckadb.py`, `setup/ckadb-seed.sh`, `setup/ckadb-course/`,
+`app/ckadb_validators.py`, `infra/labs/ckadb.yaml`, 17 generated
+`tests/answers/ckadb-NN.sh`, `docs/CKAD-B-SOLUTIONS.md`.
+Registrations: `data/labs.json` (4 labs), server `LAB_FILES` /
+`VALIDATOR_PATHS` / `SEED_PATHS`, `lab.sh` target validation,
+`tools/build_curriculum.py`, `tools/audit_originality.py` and the E2E lists.
+
+Live verification (macOS Lima, Kubernetes v1.37.4):
+
+- `./lab.sh switch ckadb` seeded in 1m41s; `./lab.sh check all` baseline
+  **0/17** with partial weights only.
+- `RUN_ANSWER_KEYS=1 pytest -q tests/e2e/test_answer_keys_e2e.py -k ckadb`
+  → **1 passed in 165.55s**: starting from 0/17, each of the 17 reference
+  answers flipped its validator to `passed: true`, `pointsEarned == 1`,
+  and the final check-all reported 17/17 with 17 points.
+- After the run `./lab.sh switch ckad` re-seeded CKAD A and its baseline was
+  again 0/17.
+- Hermetic suite: **84 passed, 12 skipped**; `lab_iac validate all` — 4 labs
+  OK; originality audit: `scenarios=68 unique_titles=68`, answer_scripts=68.
+
+Two live-run fixes during CKAD B authoring: the restart-count checks ignore
+Pods with a deletionTimestamp (a terminating old CrashLoop pod was counted),
+and the Ingress exercise specifies the nginx `rewrite-target: /` annotation
+(Prefix passes the original `/support` path to the support nginx).

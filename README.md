@@ -1,6 +1,6 @@
 # K8s Learning Labs
 
-**51 original, hands-on Kubernetes exercises for CKAD, CKA and CKS — 17 per track — on one real local cluster.**
+**68 original, hands-on Kubernetes exercises across four labs — CKAD A, CKAD B, CKA and CKS, 17 per lab — on one real local cluster.**
 
 K8s Learning Labs is an exam-practice workstation with **three support paths: macOS (Lima), Linux desktop (KVM/libvirt) and OpenShift Virtualization (KubeVirt)**. Pick a track on the launcher, get a real Kubernetes **v1.37.4** environment, a real **XFCE** desktop in the VM (via noVNC), a live SSH terminal, and automated grading with **partial credit**.
 
@@ -123,14 +123,14 @@ parameters, storage requirements and troubleshooting.
 
 ## What is inside
 
-- **One shared cluster with mutually exclusive tracks**: CKAD, CKA and CKS each have their own neutral seed state. Switching tracks resets the cluster and starts a fresh scorecard/timer. Only one track is active at a time.
+- **One shared cluster with mutually exclusive labs**: CKAD A, CKAD B, CKA and CKS each have their own neutral seed state. Switching labs resets the cluster and starts a fresh scorecard/timer. Only one lab is active at a time.
 - **A real kernel and nodes**: control-plane node `labs-control`, joined worker containers `labs-worker-1` and `labs-worker-2`, and the staged node `labs-staged`. Kubelet, containerd, kubeadm, crictl, CoreDNS, Calico and Cilium all actually run.
 - **Networking you can test**: ingress-nginx on NodePorts 30080/31080 and 31443, Gateway API + NGINX Gateway Fabric, CoreDNS, NetworkPolicy and CiliumNetworkPolicy enforcement.
 - **Shared tooling**: Helm, metrics-server, Docker with a local registry (`registry.labs.local:5000`), Trivy, kube-bench, etcdctl, AppArmor, gVisor/runsc, Falco and Kubernetes audit logging.
 - **A real XFCE 4.18 desktop** inside the VM: XFCE panel, File System and Home icons, Terminal, Lab Guide and Lab Notes (Mousepad). The simulator embeds this live desktop through noVNC and keeps a small **Lab Tools** dock for the browser SSH terminal, Field Guide, Solutions and Score.
 - **Grading that explains itself**: every check names what passed/failed and why. A question passes only when every check passes, but a weighted partial score is shown for partly-correct work. The score summary totals earned / possible points.
 
-## The 51 exercises
+## The 68 exercises
 
 The curriculum is built from the official exam domains and weights (retrieved 2026-12-29):
 
@@ -138,7 +138,7 @@ The curriculum is built from the official exam domains and weights (retrieved 20
 - **CKA** — Certified Kubernetes Administrator: Storage, Troubleshooting, Workloads & Scheduling, Cluster Architecture / Installation / Configuration, Services & Networking.
 - **CKS** — Certified Kubernetes Security Specialist: Cluster Setup, Cluster Hardening, System Hardening, Microservice Vulnerabilities, Supply Chain Security, Monitoring / Logging / Runtime Security.
 
-Each track now has **17 new exercises**. Read the full domain mapping, official URLs and the full topic lists in [Curriculum blueprint](docs/CURRICULUM.md). The original source-of-truth definitions live in [`tools/curriculum_ckad.py`](tools/curriculum_ckad.py), [`tools/curriculum_cka.py`](tools/curriculum_cka.py), [`tools/curriculum_cks.py`](tools/curriculum_cks.py) and [`data/blueprint.json`](data/blueprint.json).
+Each lab has **17 original exercises** — the original CKAD set is CKAD A; CKAD B is a second, independent CKAD practice set. Read the full domain mapping, official URLs and the full topic lists in [Curriculum blueprint](docs/CURRICULUM.md). The original source-of-truth definitions live in [`tools/curriculum_ckad.py`](tools/curriculum_ckad.py), [`tools/curriculum_cka.py`](tools/curriculum_cka.py), [`tools/curriculum_cks.py`](tools/curriculum_cks.py) and [`data/blueprint.json`](data/blueprint.json).
 
 | Track | Sample original tasks |
 |---|---|
@@ -226,7 +226,7 @@ data/cka/scenarios.json        CKA catalogue (17)
 data/cks/scenarios.json        CKS catalogue (17)
 data/blueprint.json            official domains/weights/topics snapshot
 data/labs.json                 launcher definitions
-tools/curriculum_*.py          authored source-of-truth for the 51 exercises
+tools/curriculum_*.py          authored source-of-truth for the 68 exercises
 tools/build_curriculum.py      regenerates scenarios, blueprint, solution docs and answer scripts
 tools/lab_iac.py               manifest validator
 infra/labs/*.yaml              LabEnvironment manifests

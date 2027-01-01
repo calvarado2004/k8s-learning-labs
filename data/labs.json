@@ -2,15 +2,20 @@
   "labs": [
     {
       "id": "ckad",
-      "code": "CKAD",
+      "code": "CKAD A",
       "number": 2026,
-      "name": "Certified Kubernetes Application Developer",
+      "name": "Certified Kubernetes Application Developer — Set A",
       "track": "Application developer",
-      "tagline": "Build, run and debug cloud-native applications.",
-      "description": "Workloads, services, configuration, storage and troubleshooting — the developer's side of Kubernetes.",
+      "tagline": "Build, run and debug cloud-native applications — Set A.",
+      "description": "The original 17-exercise CKAD practice set: workloads, services, configuration, storage and troubleshooting.",
       "accent": "cyan",
       "glyph": "app",
-      "skills": ["Workloads", "Services & Ingress", "Config & Storage", "Troubleshooting"],
+      "skills": [
+        "Workloads",
+        "Services & Ingress",
+        "Config & Storage",
+        "Troubleshooting"
+      ],
       "scenarioFile": "data/scenarios.json"
     },
     {
@@ -23,7 +28,12 @@
       "description": "Cluster architecture, access control, networking, scheduling, storage and cluster lifecycle.",
       "accent": "amber",
       "glyph": "ops",
-      "skills": ["Cluster architecture", "RBAC & access", "Networking", "Cluster lifecycle"],
+      "skills": [
+        "Cluster architecture",
+        "RBAC & access",
+        "Networking",
+        "Cluster lifecycle"
+      ],
       "scenarioFile": "data/cka/scenarios.json"
     },
     {
@@ -36,8 +46,32 @@
       "description": "AppArmor, gVisor, Pod Security, admission control, secrets, network policy, audit logging and runtime security.",
       "accent": "violet",
       "glyph": "shield",
-      "skills": ["Cluster hardening", "Threat detection", "Network security", "Runtime security"],
+      "skills": [
+        "Cluster hardening",
+        "Threat detection",
+        "Network security",
+        "Runtime security"
+      ],
       "scenarioFile": "data/cks/scenarios.json"
+    },
+    {
+      "id": "ckadb",
+      "code": "CKAD B",
+      "number": 2026,
+      "name": "Certified Kubernetes Application Developer — Set B",
+      "track": "Application developer",
+      "tagline": "A second, independent 17-question CKAD practice set.",
+      "description": "Fresh CKAD exercises: multi-stage builds, DaemonSets, Jobs, probes, LimitRange, RBAC, egress policy and path-based Ingress.",
+      "accent": "cyan",
+      "glyph": "app",
+      "skills": [
+        "Design & build",
+        "Deployments",
+        "Observability",
+        "Config & security",
+        "Networking"
+      ],
+      "scenarioFile": "data/ckadb/scenarios.json"
     }
   ]
 }

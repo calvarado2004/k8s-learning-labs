@@ -9,6 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 MODULES = {
     "ckad": ("tools/curriculum_ckad.py", ROOT / "data" / "scenarios.json"),
+    "ckadb": ("tools/curriculum_ckadb.py", ROOT / "data" / "ckadb" / "scenarios.json"),
     "cka": ("tools/curriculum_cka.py", ROOT / "data" / "cka" / "scenarios.json"),
     "cks": ("tools/curriculum_cks.py", ROOT / "data" / "cks" / "scenarios.json"),
 }
@@ -67,7 +68,8 @@ def build() -> None:
         assert len(items) == 17 and ids == list(range(1, 18)), lab
         assert len({x["title"] for x in items}) == 17, lab
         assert all(x.get("domain") for x in items), lab
-        domains = BLUEPRINT["certifications"][lab]["domains"]
+        cert_key = "ckad" if lab == "ckadb" else lab
+        domains = BLUEPRINT["certifications"][cert_key]["domains"]
         assert all(x["domain"] in domains for x in items), lab
         output.parent.mkdir(parents=True, exist_ok=True)
         output.write_text(json.dumps({"meta": mod.META, "scenarios": items}, indent=2, ensure_ascii=False) + "\n")
@@ -78,10 +80,10 @@ def build() -> None:
              "Original practice exercises from K8s Learning Labs, aligned with the public certification domains published by the Linux Foundation.",
              "The source URLs and full topics are in [`data/blueprint.json`](../data/blueprint.json).",
              "These are independent exercises: no exam capture, question text, asset or answer key from another provider is included.",
-             "Kubernetes target: **v1.37**. Time limit: **120 minutes**; 17 exercises per track (one point each).", ""]
-    for lab, meta in (("ckad", "CKAD"), ("cka", "CKA"), ("cks", "CKS")):
+             "Kubernetes target: **v1.37**. Time limit: **120 minutes**; 17 exercises per lab (CKAD A, CKAD B, CKA and CKS) — one point each.", ""]
+    for lab, meta in (("ckad", "CKAD A"), ("ckadb", "CKAD B"), ("cka", "CKA"), ("cks", "CKS")):
         mod = load(MODULES[lab][0])
-        cert = BLUEPRINT["certifications"][lab]
+        cert = BLUEPRINT["certifications"]["ckad" if lab == "ckadb" else lab]
         lines += [f"## {meta} — {cert['name']}", "", f"Official source: {cert['url']}", "",
                   "| Domain | Weight | Exercises |", "|---|---:|---|"]
         for domain, info in cert["domains"].items():
@@ -95,8 +97,8 @@ def build() -> None:
     print("wrote docs/CURRICULUM.md")
 
     # Reference answer scripts, reconstructed from the scenario solutions.
-    for lab, filename in (("ckad", "solve_all.sh"), ("cka", "solve_cka_all.sh"),
-                           ("cks", "solve_cks_all.sh")):
+    for lab, filename in (("ckad", "solve_all.sh"), ("ckadb", "solve_ckadb_all.sh"),
+                           ("cka", "solve_cka_all.sh"), ("cks", "solve_cks_all.sh")):
         items = json.loads(MODULES[lab][1].read_text())["scenarios"]
         out = ["#!/usr/bin/env bash", f"# Reference answers for the 17 original {lab.upper()} exercises.", "set -Eeuo pipefail", ""]
         for x in items:
@@ -125,10 +127,11 @@ def build() -> None:
         print("wrote", len(items), "per-exercise answer scripts for", lab)
 
     # Companion worked-solution guides for the IaC manifests and offline study.
-    for lab, filename in (("ckad", "CKAD-SOLUTIONS.md"), ("cka", "CKA-SOLUTIONS.md"),
-                           ("cks", "CKS-SOLUTIONS.md")):
+    labels = {"ckad": "CKAD A", "ckadb": "CKAD B", "cka": "CKA", "cks": "CKS"}
+    for lab, filename in (("ckad", "CKAD-SOLUTIONS.md"), ("ckadb", "CKAD-B-SOLUTIONS.md"),
+                           ("cka", "CKA-SOLUTIONS.md"), ("cks", "CKS-SOLUTIONS.md")):
         mod = load(MODULES[lab][0])
-        out = [f"# {lab.upper()} — worked solutions", "",
+        out = [f"# {labels.get(lab, lab.upper())} — worked solutions", "",
                "Original solutions for the K8s Learning Labs exercises. Try the task first;",
                "then compare one valid approach. Equivalent valid answers may exist.", ""]
         for x in mod.SCENARIOS:

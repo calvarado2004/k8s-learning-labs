@@ -3,9 +3,9 @@
 Original practice exercises from K8s Learning Labs, aligned with the public certification domains published by the Linux Foundation.
 The source URLs and full topics are in [`data/blueprint.json`](../data/blueprint.json).
 These are independent exercises: no exam capture, question text, asset or answer key from another provider is included.
-Kubernetes target: **v1.37**. Time limit: **120 minutes**; 17 exercises per track (one point each).
+Kubernetes target: **v1.37**. Time limit: **120 minutes**; 17 exercises per lab (CKAD A, CKAD B, CKA and CKS) — one point each.
 
-## CKAD — Certified Kubernetes Application Developer
+## CKAD A — Certified Kubernetes Application Developer
 
 Official source: https://training.linuxfoundation.org/certification/certified-kubernetes-application-developer-ckad/
 
@@ -36,6 +36,38 @@ Official source: https://training.linuxfoundation.org/certification/certified-ku
 | 15 | Use a custom resource | Application Environment, Configuration and Security | CRD, custom resources |
 | 16 | Publish the cafe through Ingress | Services and Networking | Ingress, Ingress controllers |
 | 17 | Restrict traffic to the backend | Services and Networking | NetworkPolicy |
+
+## CKAD B — Certified Kubernetes Application Developer
+
+Official source: https://training.linuxfoundation.org/certification/certified-kubernetes-application-developer-ckad/
+
+| Domain | Weight | Exercises |
+|---|---:|---|
+| Application Design and Build | 20% | 1, 2, 3, 4 |
+| Application Deployment | 20% | 5, 6, 7 |
+| Application Observability and Maintenance | 15% | 8, 9, 10 |
+| Application Environment, Configuration and Security | 25% | 11, 12, 13, 14 |
+| Services and Networking | 20% | 15, 16, 17 |
+
+| # | Exercise | Domain | Topics |
+|---:|---|---|---|
+| 01 | Build the staged status image | Application Design and Build | container images, multi-stage builds, Deployment |
+| 02 | Collect on every node with a DaemonSet | Application Design and Build | DaemonSet, workload choice, tolerations |
+| 03 | Run the three-completion batch import | Application Design and Build | Job, completions, parallelism |
+| 04 | Give the reader a memory-backed scratch volume | Application Design and Build | ephemeral volumes, emptyDir, volumes |
+| 05 | Roll the payments release back | Application Deployment | Deployment, rollouts, rollback |
+| 06 | Install the pulse chart with Helm overrides | Application Deployment | Helm, values, releases |
+| 07 | Finish the cyan Kustomize overlay | Application Deployment | Kustomize, overlays, image transforms |
+| 08 | Give the slow API a startup probe | Application Observability and Maintenance | probes, startupProbe, readinessProbe |
+| 09 | Diagnose the pricing worker crash | Application Observability and Maintenance | debugging, container logs, events |
+| 10 | Replace the retired CronJob API | Application Observability and Maintenance | API deprecations, CronJob |
+| 11 | Load the notifier settings with envFrom | Application Environment, Configuration and Security | ConfigMap, Secrets, envFrom |
+| 12 | Apply team defaults with a LimitRange | Application Environment, Configuration and Security | requests, limits, quotas, LimitRange |
+| 13 | Let a ServiceAccount read Pods | Application Environment, Configuration and Security | ServiceAccounts, RBAC, authorization |
+| 14 | Give the token client its Secret | Application Environment, Configuration and Security | Secrets, volumes, environment variables |
+| 15 | Repair the report Service | Services and Networking | Service, selectors, endpoints, troubleshooting |
+| 16 | Lock down outbound traffic with an egress policy | Services and Networking | NetworkPolicy, egress |
+| 17 | Split the portal with path-based Ingress | Services and Networking | Ingress, path routing |
 
 ## CKA — Certified Kubernetes Administrator
 

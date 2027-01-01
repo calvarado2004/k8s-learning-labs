@@ -623,7 +623,7 @@ cmd_status() {
 
 cmd_switch() {
   local target="${1:-}"
-  [[ "$target" == "ckad" || "$target" == "cka" || "$target" == "cks" ]] || fail "Usage: ./lab.sh switch <ckad|cka|cks>"
+  [[ "$target" == "ckad" || "$target" == "ckadb" || "$target" == "cka" || "$target" == "cks" ]] || fail "Usage: ./lab.sh switch <ckad|ckadb|cka|cks>"
   if [[ "$PLATFORM" == "openshift" ]]; then
     require_openshift
     URL="${URL:-$(oc_web_url)}"
@@ -653,7 +653,7 @@ cmd_reset() {
     URL="${URL:-$(oc_web_url)}"
     [[ -n "$URL" ]] || fail "The web Route is not available; run deploy/openshift/deploy.sh"
     local target="${1:-$(active_lab_id)}"
-    [[ "$target" == "ckad" || "$target" == "cka" || "$target" == "cks" ]] || fail "Usage: ./lab.sh reset [ckad|cka|cks]"
+    [[ "$target" == "ckad" || "$target" == "ckadb" || "$target" == "cka" || "$target" == "cks" ]] || fail "Usage: ./lab.sh reset [ckad|cka|cks]"
     if [[ "$target" != "$(active_lab_id)" ]]; then
       say "$target is not active; switching to it also reseeds the cluster"
       cmd_switch "$target"
@@ -674,7 +674,7 @@ cmd_reset() {
   if [[ -z "$target" ]]; then
     if [[ -f "$STATE_DIR/active-lab.txt" ]]; then target=$(cat "$STATE_DIR/active-lab.txt"); else target=ckad; fi
   fi
-  [[ "$target" == "ckad" || "$target" == "cka" || "$target" == "cks" ]] || fail "Usage: ./lab.sh reset [ckad|cka|cks]"
+  [[ "$target" == "ckad" || "$target" == "ckadb" || "$target" == "cka" || "$target" == "cks" ]] || fail "Usage: ./lab.sh reset [ckad|cka|cks]"
   if [[ "$target" != "$(active_lab_id)" ]]; then
     say "$target is not active; switching to it also reseeds the cluster"
     cmd_switch "$target"
@@ -832,11 +832,11 @@ cmd_destroy() {
       rm -f "$STATE_DIR/exam.json" "$STATE_DIR/setup.json" "$STATE_DIR/active-lab.txt"
     fi
     stop_desktop_tunnel
-    say "Deleted the KVM VM. Rebuild it with: ./lab.sh recreate <ckad|cka|cks>"
+    say "Deleted the KVM VM. Rebuild it with: ./lab.sh recreate <ckad|ckadb|cka|cks>"
     return
   fi
   destroy_lima_environment
-  say "Lab environment destroyed. Rebuild one from IaC with: ./lab.sh recreate <ckad|cka|cks>"
+  say "Lab environment destroyed. Rebuild one from IaC with: ./lab.sh recreate <ckad|ckadb|cka|cks>"
 }
 
 cmd_recreate() {
@@ -851,10 +851,10 @@ cmd_recreate() {
       *) rest+=("$arg") ;;
     esac
   done
-  (( ${#rest[@]} <= 1 )) || fail "Usage: ./lab.sh recreate <ckad|cka|cks> [--yes] [--fresh]"
+  (( ${#rest[@]} <= 1 )) || fail "Usage: ./lab.sh recreate <ckad|ckadb|cka|cks> [--yes] [--fresh]"
   local target="${rest[0]:-$(active_lab_id)}"
-  [[ "$target" == "ckad" || "$target" == "cka" || "$target" == "cks" ]] || \
-    fail "Usage: ./lab.sh recreate <ckad|cka|cks> [--yes] [--fresh]"
+  [[ "$target" == "ckad" || "$target" == "ckadb" || "$target" == "cka" || "$target" == "cks" ]] || \
+    fail "Usage: ./lab.sh recreate <ckad|ckadb|cka|cks> [--yes] [--fresh]"
   if [[ "$FRESH" == "1" ]]; then
     say "Discarding the golden image so this rebuild provisions from scratch"
     "$KVM_PY" "$ROOT/tools/lab_image.py" delete >/dev/null 2>&1 || true
@@ -939,7 +939,7 @@ cmd_ssh() {
 
 cmd_help() {
   cat <<EOF
-K8s Learning Labs — CKAD + CKA + CKS · local Kubernetes 1.37.4
+K8s Learning Labs — CKAD A + CKAD B + CKA + CKS · local Kubernetes 1.37.4
 
 Usage: ./lab.sh <command> [args]
 

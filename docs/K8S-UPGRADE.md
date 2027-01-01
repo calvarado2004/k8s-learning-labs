@@ -19,7 +19,7 @@ exercise.  There is no single `K8S_VERSION` switch today.
 | `lab.sh`, README, docs | displayed version strings / help text |
 
 Changing the Kubernetes version therefore means editing those pins, regenerating
-the curriculum artefacts (`tools/build_curriculum.py`), and validating all 51
+the curriculum artefacts (`tools/build_curriculum.py`), and validating all 68
 exercises again.
 
 ## Strategy A — rebuild a fresh golden (recommended)

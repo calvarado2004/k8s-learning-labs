@@ -73,11 +73,11 @@ def ensure_live_vm():
 
 def test_live_labs_and_health_api():
     labs = get_json("/api/labs")
-    assert labs["active"] in {"ckad", "cka", "cks"}
+    assert labs["active"] in {"ckad", "ckadb", "cka", "cks"}
     assert labs["vmState"] == "running"
     assert labs["vmRunning"] is True
-    assert len(labs["labs"]) == 3
-    assert {lab["id"] for lab in labs["labs"]} == {"ckad", "cka", "cks"}
+    assert len(labs["labs"]) == 4
+    assert {lab["id"] for lab in labs["labs"]} == {"ckad", "ckadb", "cka", "cks"}
     health = get_json("/api/health")
     assert health["cluster"] == "ready"
     assert health["readyNodes"] == health["totalNodes"] == 3
@@ -90,7 +90,7 @@ def test_iac_manifest_validation():
         cwd=str(ROOT), text=True, capture_output=True, timeout=30,
     )
     assert proc.returncode == 0, proc.stdout + proc.stderr
-    assert proc.stdout.count(": OK") == 3
+    assert proc.stdout.count(": OK") == 4
 
 
 def test_launcher_browser_smoke():
@@ -127,7 +127,7 @@ def test_real_xfce_desktop_notes_and_novnc():
     with _url.urlopen(URL + "/desktop", timeout=10) as response:
         assert "xfce-live-frame" in response.read().decode()
     labs = get_json("/api/labs")
-    assert labs["active"] in {"ckad", "cka", "cks"}
+    assert labs["active"] in {"ckad", "ckadb", "cka", "cks"}
     # The embedded frame URL comes from the simulator page.
     with _url.urlopen(URL + f"/lab/{labs['active']}", timeout=10) as response:
         assert "xfceFrame" in response.read().decode()

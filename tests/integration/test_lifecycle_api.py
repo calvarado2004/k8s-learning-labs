@@ -26,7 +26,7 @@ def test_labs_payload_reports_active_lab_and_running_vm(client, server_env):
     assert payload["active"] == "cks"
     assert payload["vmRunning"] is True
     assert payload["vmState"] == "running"
-    assert {lab["id"] for lab in payload["labs"]} == {"ckad", "cka", "cks"}
+    assert {lab["id"] for lab in payload["labs"]} == {"ckad", "ckadb", "cka", "cks"}
     active = next(lab for lab in payload["labs"] if lab["active"])
     assert active["id"] == "cks"
     assert active["progress"]["passed"] == 1
@@ -58,7 +58,7 @@ def test_stop_freezes_timer_then_activate_resumes_without_reseeding(client, serv
 
     payload = client.get("/api/labs").json()
     assert payload["vmRunning"] is False
-    progress = payload["labs"][-1]["progress"]
+    progress = next(lab for lab in payload["labs"] if lab["active"])["progress"]
     assert progress["stopped"] is True
     assert progress["elapsedMs"] == 6_234
 

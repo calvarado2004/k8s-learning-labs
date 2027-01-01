@@ -8,7 +8,7 @@
 .venv/bin/python -m pytest -q
 ```
 
-It uses isolated temp state and a fake VM boundary; it does **not** touch a running VM or server. It covers catalogue integrity (51 unique authoritative exercises, all in official domains), validator coverage (17 functions per track), IaC manifest paths/versions, state/timer APIs, stop/resume lifecycle, weighted partial-credit logic and security/static branding checks. These tests need no VM, browser or network (the VM boundary is faked); the golden-image metadata/template-rewrite tests are part of the same suite.
+It uses isolated temp state and a fake VM boundary; it does **not** touch a running VM or server. It covers catalogue integrity (68 unique authoritative exercises, all in official domains), validator coverage (17 functions per lab), IaC manifest paths/versions, state/timer APIs, stop/resume lifecycle, weighted partial-credit logic and security/static branding checks. These tests need no VM, browser or network (the VM boundary is faked); the golden-image metadata/template-rewrite tests are part of the same suite.
 
 ## Browser smokes (opt-in)
 

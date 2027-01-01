@@ -19,6 +19,7 @@ CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 URL = os.environ.get("K8S_LAB_URL", "http://127.0.0.1:8877")
 LAB_EXPECTATIONS = {
     "ckad": {"q1": "Ship the greeting image", "q11": "Find the retry code in the logs", "q1_solution": "registry.labs.local:5000/ckad/greeter:v1", "q11_solution": "BIRCH-47"},
+    "ckadb": {"q1": "Build the staged status image", "q11": "Load the notifier settings with envFrom", "q1_solution": "registry.labs.local:5000/ckadb/status:v1", "q11_solution": "notifier-settings"},
     "cka": {"q1": "Delegate Pod inventory to a ServiceAccount", "q11": "Roll payments back to a known good release", "q1_solution": "pod-inventory", "q11_solution": "rollout undo"},
     "cks": {"q1": "Stop metadata egress on one port", "q11": "Run a Pod under the gVisor runtime", "q1_solution": "metadata-deny", "q11_solution": "handler: runsc"},
 }

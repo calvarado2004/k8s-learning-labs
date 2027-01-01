@@ -23,14 +23,17 @@ copied prose.
 
 ## Authorship trail
 
-- `tools/curriculum_ckad.py`, `tools/curriculum_cka.py` and
-  `tools/curriculum_cks.py` are the authored source of truth for all 51 task
-  prompts, hints, solutions, domains and topics.
+- `tools/curriculum_ckad.py`, `tools/curriculum_ckadb.py`,
+  `tools/curriculum_cka.py` and `tools/curriculum_cks.py` are the authored
+  source of truth for all 68 task prompts, hints, solutions, domains and
+  topics. CKAD B is a second, independent 17-exercise CKAD practice set (the
+  original CKAD set is presented as CKAD A); it uses the same official CKAD
+  domain mapping.
 - `tools/build_curriculum.py` deterministically generates:
-  `data/scenarios.json`, `data/cka/scenarios.json`, `data/cks/scenarios.json`,
-  `data/blueprint.json`, `docs/CURRICULUM.md`, the three
-  `docs/*-SOLUTIONS.md` guides, the three track answer scripts and all 51
-  per-exercise `tests/answers/<lab>-NN.sh` scripts.
+  `data/scenarios.json`, `data/ckadb/scenarios.json`,
+  `data/cka/scenarios.json`, `data/cks/scenarios.json`, `data/blueprint.json`,
+  `docs/CURRICULUM.md`, the four `docs/*-SOLUTIONS.md` guides, the four track
+  answer scripts and all 68 per-exercise `tests/answers/<lab>-NN.sh` scripts.
 - `setup/seed_*.py`, `app/*validators.py`, `setup/*-course/` and the tests were
   then written against those original tasks.
 
@@ -54,7 +57,7 @@ shared 8-word windows in all three tracks.
 
 `python tools/audit_originality.py` checks:
 
-- all 51 scenarios are present, 17 per track, IDs unique and titles globally
+- all 68 scenarios are present across four labs (17 each), IDs unique within a lab and titles globally
   unique;
 - every scenario maps to an official domain from `data/blueprint.json`;
 - each track has a validator function for 1–17 and a per-exercise answer;
@@ -68,7 +71,7 @@ Run it with:
 .venv/bin/python tools/audit_originality.py
 ```
 
-Expected summary: `scenarios=51 unique_titles=51 official_domains=16 legacy_hits=0 answer_scripts=51`
+Expected summary: `scenarios=68 unique_titles=68 official_domains=16 legacy_hits=0 answer_scripts=68`
 and `AUDIT OK`.
 
 ## License boundaries

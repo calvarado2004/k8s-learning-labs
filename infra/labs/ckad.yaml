@@ -2,7 +2,7 @@ apiVersion: learning.labs/v1
 kind: LabEnvironment
 metadata:
   name: ckad
-  code: CKAD
+  code: CKAD A
   number: 2026
 spec:
   description: Kubernetes application developer track

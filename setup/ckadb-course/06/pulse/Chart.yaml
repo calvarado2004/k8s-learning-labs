@@ -1,0 +1,6 @@
+apiVersion: v2
+name: pulse
+description: Tiny pulse web chart for K8s Learning Labs CKAD B
+type: application
+version: 0.1.0
+appVersion: "1.30"

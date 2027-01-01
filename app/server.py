@@ -33,16 +33,19 @@ TOTAL = 17
 
 LAB_FILES = {
     "ckad": ROOT / "data" / "scenarios.json",
+    "ckadb": ROOT / "data" / "ckadb" / "scenarios.json",
     "cka": ROOT / "data" / "cka" / "scenarios.json",
     "cks": ROOT / "data" / "cks" / "scenarios.json",
 }
 VALIDATOR_PATHS = {
     "ckad": "/lab/app/validators.py",
+    "ckadb": "/lab/app/ckadb_validators.py",
     "cka": "/lab/app/cka_validators.py",
     "cks": "/lab/app/cks_validators.py",
 }
 SEED_PATHS = {
     "ckad": "/lab/setup/seed-lab.sh",
+    "ckadb": "/lab/setup/ckadb-seed.sh",
     "cka": "/lab/setup/cka-seed.sh",
     "cks": "/lab/setup/cks-seed.sh",
 }

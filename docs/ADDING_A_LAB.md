@@ -1,6 +1,11 @@
 # Adding or changing a track
 
-K8s Learning Labs currently implements CKAD, CKA and CKS. A fourth track is a first-class extension: definitions are declarative and tests are expected.
+K8s Learning Labs currently implements four labs: **CKAD A**, **CKAD B**, **CKA**
+and **CKS**. CKAD B is a second 17-exercise set for the same certification and
+shows how an additional set is added: its own curriculum module, seed,
+validators, course tree, data file, manifest and tests, reusing the CKAD
+official domain blueprint. Additional labs are a first-class extension:
+definitions are declarative and tests are expected.
 
 ## 1. Define the original exercises
 

@@ -22,7 +22,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 URL = os.environ.get("K8S_LAB_URL", "http://127.0.0.1:8877")
 RUN_ANSWER_KEYS = os.environ.get("RUN_ANSWER_KEYS") == "1"
-LABS = ["ckad", "cka", "cks"]
+LABS = ["ckad", "ckadb", "cka", "cks"]
 
 pytestmark = [
     pytest.mark.e2e,
