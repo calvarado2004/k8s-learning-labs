@@ -273,7 +273,10 @@ the three exercise images into `/opt/k8s-learning-lab/cksb/scanner-cache`, and
 installs the `cksb-trivy-scanner.service` Docker unit. The scanner image and
 cache are therefore part of the refreshed golden image (no pull or DB download
 is needed when a candidate starts the exercise). It uses
-`TRIVY_SKIP_DB_UPDATE=true` for deterministic offline scans. `/opt/k8s-learning-lab/cks/`
+`TRIVY_SKIP_DB_UPDATE=true` for deterministic offline scans. The scanner
+service runs `/usr/local/sbin/cksb-binfmt-guard.sh` as `ExecStartPre`; it
+re-registers `qemu-x86_64` if missing after an arm64 reboot, preventing the
+`exec format error` loop seen during golden-image verification. `/opt/k8s-learning-lab/cks/`
 also now keeps baseline copies of the kube-apiserver manifest and the
 `labs-worker-1` kubelet config.
 

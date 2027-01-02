@@ -223,6 +223,19 @@ if [ "$(cat "$SCANNER_CACHE/.warmed" 2>/dev/null || true)" != "$SCANNER_IMAGE" ]
   echo "$SCANNER_IMAGE" > "$SCANNER_CACHE/.warmed"
   chmod 0644 "$SCANNER_CACHE/.warmed"
 fi
+# systemd-binfmt can run before the qemu registration is usable on some
+# arm64 boots. Register it again before Docker starts the amd64 scanner.
+cat > /usr/local/sbin/cksb-binfmt-guard.sh <<'EOF'
+#!/bin/sh
+if [ "$(uname -m)" = "aarch64" ] && [ ! -e /proc/sys/fs/binfmt_misc/qemu-x86_64 ]; then
+  systemctl restart systemd-binfmt.service >/dev/null 2>&1 || true
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    [ -e /proc/sys/fs/binfmt_misc/qemu-x86_64 ] && break
+    sleep 1
+  done
+fi
+EOF
+chmod 0755 /usr/local/sbin/cksb-binfmt-guard.sh
 cat > /etc/systemd/system/cksb-trivy-scanner.service <<EOF
 [Unit]
 Description=go-trivy-scanner image-policy admission backend (preloaded image)
@@ -233,6 +246,7 @@ Requires=docker.service
 Restart=always
 RestartSec=5
 ExecStartPre=-/usr/bin/docker rm -f cksb-trivy-scanner
+ExecStartPre=/usr/local/sbin/cksb-binfmt-guard.sh
 ExecStart=/usr/bin/docker run --rm --name cksb-trivy-scanner --platform linux/amd64 -p 127.0.0.1:18080:8080 -e TRIVY_SKIP_DB_UPDATE=true -v $SCANNER_CACHE:/tmp/.cache $SCANNER_IMAGE
 ExecStop=/usr/bin/docker rm -f cksb-trivy-scanner
 

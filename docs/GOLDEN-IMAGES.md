@@ -64,7 +64,11 @@ as before.  Switching tracks after a restore still runs the normal seed path.
 image into Docker during first-boot provisioning. The published image is
 amd64-only, so on arm64 hosts (Apple silicon) the script installs
 `qemu-user-static` + binfmt support and runs the image with
-`--platform linux/amd64`. It then starts the scanner once in a temporary
+`--platform linux/amd64`. The scanner unit's `ExecStartPre` guard
+(`/usr/local/sbin/cksb-binfmt-guard.sh`) re-registers `qemu-x86_64` through
+`systemd-binfmt` when the registration is missing after a reboot (some arm64
+boots finish `systemd-binfmt` before the qemu registration is usable). It then
+starts the scanner once in a temporary
 container and asks it to scan `nginx:1.14.2`, `busybox:1.36` and
 `nginx:1.30.9`, which populates `trivy`'s database and layer cache under
 `/opt/k8s-learning-lab/cksb/scanner-cache`. The cache is mounted into the
