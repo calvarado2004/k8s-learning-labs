@@ -308,5 +308,19 @@ Live verification (macOS Lima arm64 with amd64 emulation, Kubernetes v1.37.4):
 
 The CKS B authoring pass also refreshed the golden image so future
 `./lab.sh recreate cksb` runs include the scanner image/cache and systemd unit.
-`docs/GOLDEN-IMAGES.md` documents the preload and how to refresh the Trivy DB
-by rebuilding the golden image.
+The refreshed golden (saved at commit `e3196ca`) was itself verified:
+
+- after saving, the VM restart auto-started `cksb-trivy-scanner.service`, the
+  `qemu-x86_64` binfmt registration was present and `/healthz` returned `ok`;
+- `./lab.sh recreate cksb --yes` rebuilt the VM **from the golden image in
+  2m51.3s**; the scanner was active, the pinned
+  `calvarado2004/trivy-scan-k8s@sha256:c26d2e23…` image was present locally,
+  the CKS B seed completed and baseline `check all` was **0/17**;
+- on that golden-recreated VM, running only CKS B Q15's reference answer made
+  the live ImagePolicyWebhook check pass **10/10** (`nginx:1.14.2` rejected
+  with `Rejected: image vulnerability policy violated: [nginx:1.14.2
+  (critical=31>3)]` and `busybox:1.36` admitted); `./lab.sh reset cksb`
+  returned the baseline to **0/17**.
+
+`docs/GOLDEN-IMAGES.md` documents the preload, the arm64 binfmt guard and how
+to refresh the Trivy DB by rebuilding the golden image.
