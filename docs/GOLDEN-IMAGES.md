@@ -50,10 +50,30 @@ and on OpenShift the guest pod network keeps its address across restarts.
 A complete disk snapshot of the lab VM: the Kubernetes cluster (etcd,
 kubeadm certificates, kubeconfigs), Docker and containerd images (incl. the
 `cka-worker` images and prewarmed workload images), course assets under
-`/course` and `/opt/course`, the XFCE desktop, and the seeded CKAD starting
+`/course` and `/opt/course`, the XFCE desktop, the preloaded
+`calvarado2004/trivy-scan-k8s` ImagePolicyWebhook scanner image with a warmed
+Trivy vulnerability and layer cache (see below), and the seeded CKAD starting
 state that `provision.sh` applies at its end.  The exam timer/scorecards are
 *not* in the VM — they live in the host `.state/` (or the OpenShift state PVC)
 as before.  Switching tracks after a restore still runs the normal seed path.
+
+### CKS B image-policy scanner
+
+`setup/cks-install.sh` pulls the real
+`calvarado2004/trivy-scan-k8s@sha256:c26d2e238ec4d84b91b09e5e6098373e47db66a5e89e49c0ce0d00a4e35bc27c`
+image into Docker during first-boot provisioning. The published image is
+amd64-only, so on arm64 hosts (Apple silicon) the script installs
+`qemu-user-static` + binfmt support and runs the image with
+`--platform linux/amd64`. It then starts the scanner once in a temporary
+container and asks it to scan `nginx:1.14.2`, `busybox:1.36` and
+`nginx:1.30.9`, which populates `trivy`'s database and layer cache under
+`/opt/k8s-learning-lab/cksb/scanner-cache`. The cache is mounted into the
+`cksb-trivy-scanner.service` container (port `127.0.0.1:18080`), which runs
+with `TRIVY_SKIP_DB_UPDATE=true` so CKS B scans are fast, offline and
+deterministic. Rebuild the golden image (`./lab.sh recreate cksb --fresh`)
+to refresh the preloaded vulnerability database; the scanner itself is not
+started or stopped by lab switches. The CKS B seed warms the cache and
+checks `/healthz` before applying its starting state.
 
 ## Invalidation and Kubernetes upgrades
 

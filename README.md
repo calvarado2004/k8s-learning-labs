@@ -1,6 +1,6 @@
 # K8s Learning Labs
 
-**68 original, hands-on Kubernetes exercises across four labs — CKAD A, CKAD B, CKA and CKS, 17 per lab — on one real local cluster.**
+**102 original, hands-on Kubernetes exercises across six labs — CKAD A, CKAD B, CKA A, CKA B, CKS A and CKS B, 17 per lab — on one real local cluster.**
 
 K8s Learning Labs is an exam-practice workstation with **three support paths: macOS (Lima), Linux desktop (KVM/libvirt) and OpenShift Virtualization (KubeVirt)**. Pick a track on the launcher, get a real Kubernetes **v1.37.4** environment, a real **XFCE** desktop in the VM (via noVNC), a live SSH terminal, and automated grading with **partial credit**.
 
@@ -123,30 +123,34 @@ parameters, storage requirements and troubleshooting.
 
 ## What is inside
 
-- **One shared cluster with mutually exclusive labs**: CKAD A, CKAD B, CKA and CKS each have their own neutral seed state. Switching labs resets the cluster and starts a fresh scorecard/timer. Only one lab is active at a time.
+- **One shared cluster with mutually exclusive labs**: CKAD A, CKAD B, CKA A, CKA B, CKS A and CKS B each have their own neutral seed state. Switching labs resets the cluster and starts a fresh scorecard/timer. Only one lab is active at a time.
 - **A real kernel and nodes**: control-plane node `labs-control`, joined worker containers `labs-worker-1` and `labs-worker-2`, and the staged node `labs-staged`. Kubelet, containerd, kubeadm, crictl, CoreDNS, Calico and Cilium all actually run.
 - **Networking you can test**: ingress-nginx on NodePorts 30080/31080 and 31443, Gateway API + NGINX Gateway Fabric, CoreDNS, NetworkPolicy and CiliumNetworkPolicy enforcement.
 - **Shared tooling**: Helm, metrics-server, Docker with a local registry (`registry.labs.local:5000`), Trivy, kube-bench, etcdctl, AppArmor, gVisor/runsc, Falco and Kubernetes audit logging.
+- **Preloaded image-policy scanner (CKS B)**: the real `go-trivy-scanner` image and a warmed Trivy vulnerability cache are baked into the golden image. CKS B's ImagePolicyWebhook exercise configures kube-apiserver to reject an old image (`nginx:1.14.2`) using the running scanner and shows the rejection reason in Events.
 - **A real XFCE 4.18 desktop** inside the VM: XFCE panel, File System and Home icons, Terminal, Lab Guide and Lab Notes (Mousepad). The simulator embeds this live desktop through noVNC and keeps a small **Lab Tools** dock for the browser SSH terminal, Field Guide, Solutions and Score.
 - **Grading that explains itself**: every check names what passed/failed and why. A question passes only when every check passes, but a weighted partial score is shown for partly-correct work. The score summary totals earned / possible points.
 
-## The 68 exercises
+## The 102 exercises
 
 The curriculum is built from the official exam domains and weights (retrieved 2026-12-29):
 
-- **CKAD** — Certified Kubernetes Application Developer: Application Design & Build, Application Deployment, Application Observability & Maintenance, Application Environment / Configuration / Security, Services & Networking.
-- **CKA** — Certified Kubernetes Administrator: Storage, Troubleshooting, Workloads & Scheduling, Cluster Architecture / Installation / Configuration, Services & Networking.
-- **CKS** — Certified Kubernetes Security Specialist: Cluster Setup, Cluster Hardening, System Hardening, Microservice Vulnerabilities, Supply Chain Security, Monitoring / Logging / Runtime Security.
+- **CKAD** — Certified Kubernetes Application Developer: Application Design & Build, Application Deployment, Application Observability & Maintenance, Application Environment / Configuration / Security, Services & Networking. **CKAD A** is the original set; **CKAD B** is a second independent set.
+- **CKA** — Certified Kubernetes Administrator: Storage, Troubleshooting, Workloads & Scheduling, Cluster Architecture / Installation / Configuration, Services & Networking. **CKA A** is the original set; **CKA B** is a second independent set.
+- **CKS** — Certified Kubernetes Security Specialist: Cluster Setup, Cluster Hardening, System Hardening, Microservice Vulnerabilities, Supply Chain Security, Monitoring / Logging / Runtime Security. **CKS A** is the original set; **CKS B** is a second independent set.
 
-Each lab has **17 original exercises** — the original CKAD set is CKAD A; CKAD B is a second, independent CKAD practice set. Read the full domain mapping, official URLs and the full topic lists in [Curriculum blueprint](docs/CURRICULUM.md). The original source-of-truth definitions live in [`tools/curriculum_ckad.py`](tools/curriculum_ckad.py), [`tools/curriculum_cka.py`](tools/curriculum_cka.py), [`tools/curriculum_cks.py`](tools/curriculum_cks.py) and [`data/blueprint.json`](data/blueprint.json).
+Each lab has **17 original exercises**. The original CKAD, CKA and CKS sets are now CKAD A, CKA A and CKS A; the B sets are independent 17-exercise practice sets for the same certifications. Read the full domain mapping, official URLs and the full topic lists in [Curriculum blueprint](docs/CURRICULUM.md). The source-of-truth definitions live in [`tools/curriculum_ckad.py`](tools/curriculum_ckad.py), [`tools/curriculum_ckadb.py`](tools/curriculum_ckadb.py), [`tools/curriculum_cka.py`](tools/curriculum_cka.py), [`tools/curriculum_ckab.py`](tools/curriculum_ckab.py), [`tools/curriculum_cks.py`](tools/curriculum_cks.py), [`tools/curriculum_cksb.py`](tools/curriculum_cksb.py) and [`data/blueprint.json`](data/blueprint.json).
 
 | Track | Sample original tasks |
 |---|---|
 | CKAD | build and ship a greeting image; fix a CronJob; add a log sidecar; generate a report with an initContainer; bind a static PV; rolling update; blue/green cutover; Helm; Kustomize + API deprecation; probes; log analysis; ConfigMap/Secret; ServiceAccount security; ResourceQuota; CRD; Ingress; NetworkPolicy |
 | CKA | scoped Role/RoleBinding; group node visibility; etcd snapshot; Helm; Kustomize; CRD; kubeadm HA configuration; certificate-expiry report; static PV and delayed StorageClass binding; rollback; HPA; node affinity; repair a crash-looping worker; repair a broken Service; NetworkPolicy; Gateway API route |
+| CKAD B | multi-stage image build; DaemonSet; Job completions; memory-backed emptyDir; rollout undo; Helm values; Kustomize overlay; probes; CrashLoop repair; CronJob API update; envFrom; LimitRange; ServiceAccount RBAC; Secret env + 0400 volume; Service repair; egress policy; path-based Ingress |
+| CKA B | node-local PV; pending legacy claim; RoleBinding inspection; CSR kubeconfig; kubeadm join token; kubelet certificate rotation; Helm chart; ConfigMap key repair; Service selector repair; resource request repair; docs-site ConfigMap; pod anti-affinity; node taint/toleration; PriorityClass; CoreDNS hosts; NodePort; namespaceSelector NetworkPolicy |
+| CKS B | default-deny egress; kubelet hardening; anonymous API access; RBAC scoping; resourceNames Secret access; read-only Deployment log volume; localhost seccomp; baseline Pod Security; encryption at rest; projected token audience; ingress NetworkPolicy; hardcoded-password removal; image digest pinning; VAP image allowlist; ImagePolicyWebhook + Trivy scanner; Falco shell rule; live audit-log investigation |
 | CKS | Cilium metadata egress block; TLS Ingress; kube-bench report; binary checksum verification; least-privilege RBAC; ServiceAccount token mounting; anonymous cluster-admin removal; AppArmor; seccomp/read-only root; Pod Security Admission; gVisor; Secret rotation + immutability; Trivy image scan; static manifest hardening; audit-log investigation; Falco rule; ValidatingAdmissionPolicy |
 
-Worked solutions are embedded in each scenario (the Simulator Solution window) and collected in [CKAD solutions](docs/CKAD-SOLUTIONS.md), [CKA solutions](docs/CKA-SOLUTIONS.md) and [CKS solutions](docs/CKS-SOLUTIONS.md). They show one valid approach; validators accept equivalent valid implementations where the task permits.
+Worked solutions are embedded in each scenario (the Simulator Solution window) and collected in [CKAD A solutions](docs/CKAD-SOLUTIONS.md), [CKAD B solutions](docs/CKAD-B-SOLUTIONS.md), [CKA A solutions](docs/CKA-SOLUTIONS.md), [CKA B solutions](docs/CKA-B-SOLUTIONS.md), [CKS A solutions](docs/CKS-SOLUTIONS.md) and [CKS B solutions](docs/CKS-B-SOLUTIONS.md). They show one valid approach; validators accept equivalent valid implementations where the task permits.
 
 ## Using the simulator
 
@@ -221,12 +225,15 @@ setup/seedlib.py               shared reset/kubectl helpers
 setup/*-course/                the new CKAD/CKA/CKS course files
 setup/provision.sh             first-boot VM provisioning
 setup/xfce-install.sh, xfce/   XFCE desktop, Notes, icons, wallpaper, TigerVNC/noVNC
-data/scenarios.json            CKAD catalogue (17)
-data/cka/scenarios.json        CKA catalogue (17)
-data/cks/scenarios.json        CKS catalogue (17)
+data/scenarios.json            CKAD A catalogue (17)
+data/ckadb/scenarios.json      CKAD B catalogue (17)
+data/cka/scenarios.json        CKA A catalogue (17)
+data/ckab/scenarios.json       CKA B catalogue (17)
+data/cks/scenarios.json        CKS A catalogue (17)
+data/cksb/scenarios.json       CKS B catalogue (17)
 data/blueprint.json            official domains/weights/topics snapshot
 data/labs.json                 launcher definitions
-tools/curriculum_*.py          authored source-of-truth for the 68 exercises
+tools/curriculum_*.py          authored source-of-truth for the 102 exercises
 tools/build_curriculum.py      regenerates scenarios, blueprint, solution docs and answer scripts
 tools/lab_iac.py               manifest validator
 infra/labs/*.yaml              LabEnvironment manifests

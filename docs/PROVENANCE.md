@@ -57,7 +57,7 @@ shared 8-word windows in all three tracks.
 
 `python tools/audit_originality.py` checks:
 
-- all 68 scenarios are present across four labs (17 each), IDs unique within a lab and titles globally
+- all 102 scenarios are present across six labs (17 each), IDs unique within a lab and titles globally
   unique;
 - every scenario maps to an official domain from `data/blueprint.json`;
 - each track has a validator function for 1–17 and a per-exercise answer;

@@ -1,4 +1,4 @@
-# CKS — worked solutions
+# CKS A — worked solutions
 
 Original solutions for the K8s Learning Labs exercises. Try the task first;
 then compare one valid approach. Equivalent valid answers may exist.

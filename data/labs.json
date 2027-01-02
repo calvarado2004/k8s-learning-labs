@@ -19,42 +19,6 @@
       "scenarioFile": "data/scenarios.json"
     },
     {
-      "id": "cka",
-      "code": "CKA",
-      "number": 2026,
-      "name": "Certified Kubernetes Administrator",
-      "track": "Cluster administrator",
-      "tagline": "Operate, secure and troubleshoot the cluster.",
-      "description": "Cluster architecture, access control, networking, scheduling, storage and cluster lifecycle.",
-      "accent": "amber",
-      "glyph": "ops",
-      "skills": [
-        "Cluster architecture",
-        "RBAC & access",
-        "Networking",
-        "Cluster lifecycle"
-      ],
-      "scenarioFile": "data/cka/scenarios.json"
-    },
-    {
-      "id": "cks",
-      "code": "CKS",
-      "number": 2026,
-      "name": "Certified Kubernetes Security Specialist",
-      "track": "Security specialist",
-      "tagline": "Harden workloads, the cluster and the supply chain.",
-      "description": "AppArmor, gVisor, Pod Security, admission control, secrets, network policy, audit logging and runtime security.",
-      "accent": "violet",
-      "glyph": "shield",
-      "skills": [
-        "Cluster hardening",
-        "Threat detection",
-        "Network security",
-        "Runtime security"
-      ],
-      "scenarioFile": "data/cks/scenarios.json"
-    },
-    {
       "id": "ckadb",
       "code": "CKAD B",
       "number": 2026,
@@ -72,6 +36,80 @@
         "Networking"
       ],
       "scenarioFile": "data/ckadb/scenarios.json"
+    },
+    {
+      "id": "cka",
+      "code": "CKA A",
+      "number": 2026,
+      "name": "Certified Kubernetes Administrator — Set A",
+      "track": "Cluster administrator",
+      "tagline": "Operate, secure and troubleshoot the cluster — Set A.",
+      "description": "Original 17-exercise CKA set: cluster architecture, RBAC, storage, scheduling, troubleshooting and networking.",
+      "accent": "amber",
+      "glyph": "ops",
+      "skills": [
+        "Cluster architecture",
+        "RBAC & access",
+        "Networking",
+        "Cluster lifecycle"
+      ],
+      "scenarioFile": "data/cka/scenarios.json"
+    },
+    {
+      "id": "ckab",
+      "code": "CKA B",
+      "number": 2026,
+      "name": "Certified Kubernetes Administrator — Set B",
+      "track": "Cluster administrator",
+      "tagline": "A second, independent 17-question CKA practice set.",
+      "description": "Fresh CKA exercises: node-local PVs, CSR kubeconfig, kubelet rotation, Helm, scheduling, CoreDNS, NetworkPolicy and NodePort.",
+      "accent": "amber",
+      "glyph": "ops",
+      "skills": [
+        "Cluster architecture",
+        "Storage",
+        "Scheduling",
+        "Troubleshooting",
+        "Networking"
+      ],
+      "scenarioFile": "data/ckab/scenarios.json"
+    },
+    {
+      "id": "cks",
+      "code": "CKS A",
+      "number": 2026,
+      "name": "Certified Kubernetes Security Specialist — Set A",
+      "track": "Security specialist",
+      "tagline": "Harden workloads, the cluster and the supply chain — Set A.",
+      "description": "Original CKS set: AppArmor, gVisor, Pod Security, admission control, secrets, network policy, audit logging and runtime security.",
+      "accent": "violet",
+      "glyph": "shield",
+      "skills": [
+        "Cluster hardening",
+        "Threat detection",
+        "Network security",
+        "Runtime security"
+      ],
+      "scenarioFile": "data/cks/scenarios.json"
+    },
+    {
+      "id": "cksb",
+      "code": "CKS B",
+      "number": 2026,
+      "name": "Certified Kubernetes Security Specialist — Set B",
+      "track": "Security specialist",
+      "tagline": "A second, independent 17-question CKS practice set.",
+      "description": "Fresh CKS exercises: egress policy, kubelet hardening, API server auth, encryption at rest, projected tokens, ImagePolicyWebhook, Falco and audit investigation.",
+      "accent": "violet",
+      "glyph": "shield",
+      "skills": [
+        "Cluster hardening",
+        "Secrets",
+        "Network policy",
+        "Supply chain",
+        "Runtime detection"
+      ],
+      "scenarioFile": "data/cksb/scenarios.json"
     }
   ]
 }

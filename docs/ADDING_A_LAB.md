@@ -1,11 +1,15 @@
 # Adding or changing a track
 
-K8s Learning Labs currently implements four labs: **CKAD A**, **CKAD B**, **CKA**
-and **CKS**. CKAD B is a second 17-exercise set for the same certification and
-shows how an additional set is added: its own curriculum module, seed,
-validators, course tree, data file, manifest and tests, reusing the CKAD
-official domain blueprint. Additional labs are a first-class extension:
-definitions are declarative and tests are expected.
+K8s Learning Labs currently implements six labs: **CKAD A**, **CKAD B**,
+**CKA A**, **CKA B**, **CKS A** and **CKS B**. CKAD B, CKA B and CKS B are
+second 17-exercise sets for the same certifications. They show how an
+additional set is added: its own curriculum module, seed, validators, course
+tree, data file, manifest and tests, reusing the certification's official
+domain blueprint. Additional labs are a first-class extension: definitions
+are declarative and tests are expected. CKS B also reuses the cluster-wide
+kube-apiserver/kubelet baselines that `setup/cks-install.sh` backs up; any
+new component change must be restored by `setup/seedlib.py` so lab switches
+stay deterministic.
 
 ## 1. Define the original exercises
 

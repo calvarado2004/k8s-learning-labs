@@ -26,7 +26,7 @@ def test_labs_payload_reports_active_lab_and_running_vm(client, server_env):
     assert payload["active"] == "cks"
     assert payload["vmRunning"] is True
     assert payload["vmState"] == "running"
-    assert {lab["id"] for lab in payload["labs"]} == {"ckad", "ckadb", "cka", "cks"}
+    assert {lab["id"] for lab in payload["labs"]} == {"ckad", "ckadb", "cka", "ckab", "cks", "cksb"}
     active = next(lab for lab in payload["labs"] if lab["active"])
     assert active["id"] == "cks"
     assert active["progress"]["passed"] == 1

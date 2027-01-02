@@ -1,0 +1,6 @@
+apiVersion: v2
+name: clock
+description: Tiny clock chart for K8s Learning Labs CKA B
+type: application
+version: 0.1.0
+appVersion: "1.30"

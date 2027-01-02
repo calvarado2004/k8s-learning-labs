@@ -22,7 +22,7 @@ REQUIRED_SCENARIO_FIELDS = {
 def test_manifests_match_launcher_catalogue():
     labs = json.loads((ROOT / "data/labs.json").read_text())["labs"]
     manifest_names = sorted(path.stem for path in (ROOT / "infra/labs").glob("*.yaml"))
-    assert manifest_names == sorted(item["id"] for item in labs) == ["cka", "ckad", "ckadb", "cks"]
+    assert manifest_names == sorted(item["id"] for item in labs) == ["cka", "ckab", "ckad", "ckadb", "cks", "cksb"]
 
     for definition in labs:
         document = lab_iac.load(definition["id"])
@@ -35,7 +35,7 @@ def test_manifests_match_launcher_catalogue():
 
 @pytest.mark.unit
 def test_all_manifest_references_are_valid():
-    for name in ("ckad", "ckadb", "cka", "cks"):
+    for name in ("ckad", "ckadb", "cka", "ckab", "cks", "cksb"):
         assert lab_iac.problems(lab_iac.load(name)) == []
 
 
@@ -50,7 +50,7 @@ def test_manifest_validation_catches_missing_files_and_versions():
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("lab", ["ckad", "ckadb", "cka", "cks"])
+@pytest.mark.parametrize("lab", ["ckad", "ckadb", "cka", "ckab", "cks", "cksb"])
 def test_each_catalogue_has_17_complete_unique_scenarios(lab):
     path = ROOT / lab_iac.load(lab)["spec"]["assets"]["scenarios"]
     payload = json.loads(path.read_text())
@@ -66,7 +66,7 @@ def test_each_catalogue_has_17_complete_unique_scenarios(lab):
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("lab", ["ckad", "ckadb", "cka", "cks"])
+@pytest.mark.parametrize("lab", ["ckad", "ckadb", "cka", "ckab", "cks", "cksb"])
 def test_validator_module_exposes_a_function_per_scenario(lab):
     module_path = ROOT / lab_iac.load(lab)["spec"]["assets"]["validators"][0]
     tree = ast.parse(module_path.read_text())

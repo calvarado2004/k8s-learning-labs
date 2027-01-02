@@ -51,11 +51,12 @@ def main() -> int:
     all_titles = set()
     scenario_count = 0
     for lab, rel in (("ckad", "data/scenarios.json"), ("ckadb", "data/ckadb/scenarios.json"),
-                     ("cka", "data/cka/scenarios.json"), ("cks", "data/cks/scenarios.json")):
+                     ("cka", "data/cka/scenarios.json"), ("ckab", "data/ckab/scenarios.json"),
+                     ("cks", "data/cks/scenarios.json"), ("cksb", "data/cksb/scenarios.json")):
         payload = json.loads((ROOT / rel).read_text())
         items = payload["scenarios"]
         scenario_count += len(items)
-        domains = blueprint["certifications"]["ckad" if lab == "ckadb" else lab]["domains"]
+        domains = blueprint["certifications"][{"ckadb": "ckad", "ckab": "cka", "cksb": "cks"}.get(lab, lab)]["domains"]
         if len(items) != 17 or [x["id"] for x in items] != list(range(1, 18)):
             problems.append(f"{lab}: not exactly 17 numbered scenarios")
         for item in items:
@@ -80,8 +81,8 @@ def main() -> int:
         answers = list((ROOT / "tests/answers").glob(f"{lab}-*.sh"))
         if len(answers) != 17:
             problems.append(f"{lab}: expected 17 per-exercise answers, found {len(answers)}")
-    if scenario_count != 68:
-        problems.append(f"expected 68 scenarios, found {scenario_count}")
+    if scenario_count != 102:
+        problems.append(f"expected 102 scenarios, found {scenario_count}")
     # 3. License and generated artifacts exist.
     for required in ("LICENSE", "THIRD_PARTY_NOTICES.md", "app/static/fonts/OFL.txt",
                      "app/static/vendor/XTERM-LICENSE.txt", "docs/CURRICULUM.md",

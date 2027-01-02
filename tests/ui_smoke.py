@@ -20,8 +20,10 @@ URL = os.environ.get("K8S_LAB_URL", "http://127.0.0.1:8877")
 LAB_EXPECTATIONS = {
     "ckad": {"q1": "Ship the greeting image", "q11": "Find the retry code in the logs", "q1_solution": "registry.labs.local:5000/ckad/greeter:v1", "q11_solution": "BIRCH-47"},
     "ckadb": {"q1": "Build the staged status image", "q11": "Load the notifier settings with envFrom", "q1_solution": "registry.labs.local:5000/ckadb/status:v1", "q11_solution": "notifier-settings"},
+    "ckab": {"q1": "Pin a node-local archive volume to one worker", "q11": "Create the docs-site ConfigMap the Deployment needs", "q1_solution": "job-archive", "q11_solution": "docs-site-config"},
     "cka": {"q1": "Delegate Pod inventory to a ServiceAccount", "q11": "Roll payments back to a known good release", "q1_solution": "pod-inventory", "q11_solution": "rollout undo"},
     "cks": {"q1": "Stop metadata egress on one port", "q11": "Run a Pod under the gVisor runtime", "q1_solution": "metadata-deny", "q11_solution": "handler: runsc"},
+    "cksb": {"q1": "Lock down egress with a default-deny NetworkPolicy", "q11": "Allow only same-namespace app traffic to a service", "q1_solution": "egress-guard", "q11_solution": "ledger-from-app"},
 }
 
 

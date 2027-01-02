@@ -11,7 +11,9 @@ MODULES = {
     "ckad": ("tools/curriculum_ckad.py", ROOT / "data" / "scenarios.json"),
     "ckadb": ("tools/curriculum_ckadb.py", ROOT / "data" / "ckadb" / "scenarios.json"),
     "cka": ("tools/curriculum_cka.py", ROOT / "data" / "cka" / "scenarios.json"),
+    "ckab": ("tools/curriculum_ckab.py", ROOT / "data" / "ckab" / "scenarios.json"),
     "cks": ("tools/curriculum_cks.py", ROOT / "data" / "cks" / "scenarios.json"),
+    "cksb": ("tools/curriculum_cksb.py", ROOT / "data" / "cksb" / "scenarios.json"),
 }
 BLUEPRINT = {
     "source": "Linux Foundation / CNCF public exam competencies, retrieved 2026-12-29",
@@ -68,7 +70,7 @@ def build() -> None:
         assert len(items) == 17 and ids == list(range(1, 18)), lab
         assert len({x["title"] for x in items}) == 17, lab
         assert all(x.get("domain") for x in items), lab
-        cert_key = "ckad" if lab == "ckadb" else lab
+        cert_key = {"ckadb": "ckad", "ckab": "cka", "cksb": "cks"}.get(lab, lab)
         domains = BLUEPRINT["certifications"][cert_key]["domains"]
         assert all(x["domain"] in domains for x in items), lab
         output.parent.mkdir(parents=True, exist_ok=True)
@@ -80,10 +82,10 @@ def build() -> None:
              "Original practice exercises from K8s Learning Labs, aligned with the public certification domains published by the Linux Foundation.",
              "The source URLs and full topics are in [`data/blueprint.json`](../data/blueprint.json).",
              "These are independent exercises: no exam capture, question text, asset or answer key from another provider is included.",
-             "Kubernetes target: **v1.37**. Time limit: **120 minutes**; 17 exercises per lab (CKAD A, CKAD B, CKA and CKS) — one point each.", ""]
-    for lab, meta in (("ckad", "CKAD A"), ("ckadb", "CKAD B"), ("cka", "CKA"), ("cks", "CKS")):
+             "Kubernetes target: **v1.37**. Time limit: **120 minutes**; 17 exercises per lab (CKAD A, CKAD B, CKA A, CKA B, CKS A and CKS B) — one point each.", ""]
+    for lab, meta in (("ckad", "CKAD A"), ("ckadb", "CKAD B"), ("cka", "CKA A"), ("ckab", "CKA B"), ("cks", "CKS A"), ("cksb", "CKS B")):
         mod = load(MODULES[lab][0])
-        cert = BLUEPRINT["certifications"]["ckad" if lab == "ckadb" else lab]
+        cert = BLUEPRINT["certifications"][{"ckadb": "ckad", "ckab": "cka", "cksb": "cks"}.get(lab, lab)]
         lines += [f"## {meta} — {cert['name']}", "", f"Official source: {cert['url']}", "",
                   "| Domain | Weight | Exercises |", "|---|---:|---|"]
         for domain, info in cert["domains"].items():
@@ -98,7 +100,7 @@ def build() -> None:
 
     # Reference answer scripts, reconstructed from the scenario solutions.
     for lab, filename in (("ckad", "solve_all.sh"), ("ckadb", "solve_ckadb_all.sh"),
-                           ("cka", "solve_cka_all.sh"), ("cks", "solve_cks_all.sh")):
+                           ("cka", "solve_cka_all.sh"), ("ckab", "solve_ckab_all.sh"), ("cks", "solve_cks_all.sh"), ("cksb", "solve_cksb_all.sh")):
         items = json.loads(MODULES[lab][1].read_text())["scenarios"]
         out = ["#!/usr/bin/env bash", f"# Reference answers for the 17 original {lab.upper()} exercises.", "set -Eeuo pipefail", ""]
         for x in items:
@@ -127,9 +129,10 @@ def build() -> None:
         print("wrote", len(items), "per-exercise answer scripts for", lab)
 
     # Companion worked-solution guides for the IaC manifests and offline study.
-    labels = {"ckad": "CKAD A", "ckadb": "CKAD B", "cka": "CKA", "cks": "CKS"}
+    labels = {"ckad": "CKAD A", "ckadb": "CKAD B", "cka": "CKA A", "ckab": "CKA B", "cks": "CKS A", "cksb": "CKS B"}
     for lab, filename in (("ckad", "CKAD-SOLUTIONS.md"), ("ckadb", "CKAD-B-SOLUTIONS.md"),
-                           ("cka", "CKA-SOLUTIONS.md"), ("cks", "CKS-SOLUTIONS.md")):
+                           ("cka", "CKA-SOLUTIONS.md"), ("ckab", "CKA-B-SOLUTIONS.md"),
+                           ("cks", "CKS-SOLUTIONS.md"), ("cksb", "CKS-B-SOLUTIONS.md")):
         mod = load(MODULES[lab][0])
         out = [f"# {labels.get(lab, lab.upper())} — worked solutions", "",
                "Original solutions for the K8s Learning Labs exercises. Try the task first;",

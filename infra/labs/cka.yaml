@@ -2,7 +2,7 @@ apiVersion: learning.labs/v1
 kind: LabEnvironment
 metadata:
   name: cka
-  code: CKA
+  code: CKA A
   number: 2026
 spec:
   description: Kubernetes administrator track

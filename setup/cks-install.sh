@@ -186,5 +186,72 @@ PY
   for i in $(seq 1 60); do kubectl get --raw=/readyz >/dev/null 2>&1 && break; sleep 2; done
 fi
 
+
+say "Preloaded go-trivy-scanner image and vulnerability cache (CKS B admission exercise)"
+SCANNER_IMAGE="calvarado2004/trivy-scan-k8s@sha256:c26d2e238ec4d84b91b09e5e6098373e47db66a5e89e49c0ce0d00a4e35bc27c"
+SCANNER_CACHE=/opt/k8s-learning-lab/cksb/scanner-cache
+SCANNER_IMAGES="nginx:1.14.2 busybox:1.36 nginx:1.30.9"
+mkdir -p /opt/k8s-learning-lab/cksb "$SCANNER_CACHE"
+chmod 0777 "$SCANNER_CACHE"
+# The published scanner image is amd64-only. On arm64 hosts (Apple silicon)
+# register qemu binfmt so Docker can run the real image instead of a mock.
+if [ "$(uname -m)" = "aarch64" ] && ! ls /proc/sys/fs/binfmt_misc/qemu-x86_64 >/dev/null 2>&1; then
+  apt-get update -qq
+  apt-get install -y -qq qemu-user-static binfmt-support
+  systemctl restart systemd-binfmt >/dev/null 2>&1 || true
+fi
+if ! docker image inspect "$SCANNER_IMAGE" >/dev/null 2>&1; then
+  docker pull --platform linux/amd64 "$SCANNER_IMAGE" >/dev/null
+fi
+# The image is baked in above. Warm Trivy's vulnerability DB and the layers of
+# the images used by the exercise once, in the golden image, so that the
+# candidate's scans are fast and do not depend on the Internet.
+if [ "$(cat "$SCANNER_CACHE/.warmed" 2>/dev/null || true)" != "$SCANNER_IMAGE" ]; then
+  docker rm -f cksb-trivy-warm >/dev/null 2>&1 || true
+  docker run -d --name cksb-trivy-warm --platform linux/amd64 \
+    -p 127.0.0.1:18081:8080 -v "$SCANNER_CACHE":/tmp/.cache "$SCANNER_IMAGE" >/dev/null
+  for _ in $(seq 1 60); do
+    curl -sf --max-time 2 http://127.0.0.1:18081/healthz >/dev/null && break
+    sleep 2
+  done
+  for image in $SCANNER_IMAGES; do
+    curl -s --max-time 600 -X POST http://127.0.0.1:18081/scan \
+      -H 'Content-Type: application/json' \
+      -d "{\"apiVersion\":\"imagepolicy.k8s.io/v1alpha1\",\"kind\":\"ImageReview\",\"spec\":{\"containers\":[{\"image\":\"$image\"}],\"namespace\":\"default\"}}" >/dev/null
+  done
+  docker rm -f cksb-trivy-warm >/dev/null 2>&1 || true
+  echo "$SCANNER_IMAGE" > "$SCANNER_CACHE/.warmed"
+  chmod 0644 "$SCANNER_CACHE/.warmed"
+fi
+cat > /etc/systemd/system/cksb-trivy-scanner.service <<EOF
+[Unit]
+Description=go-trivy-scanner image-policy admission backend (preloaded image)
+After=docker.service
+Requires=docker.service
+
+[Service]
+Restart=always
+RestartSec=5
+ExecStartPre=-/usr/bin/docker rm -f cksb-trivy-scanner
+ExecStart=/usr/bin/docker run --rm --name cksb-trivy-scanner --platform linux/amd64 -p 127.0.0.1:18080:8080 -e TRIVY_SKIP_DB_UPDATE=true -v $SCANNER_CACHE:/tmp/.cache $SCANNER_IMAGE
+ExecStop=/usr/bin/docker rm -f cksb-trivy-scanner
+
+[Install]
+WantedBy=multi-user.target
+EOF
+systemctl daemon-reload
+systemctl enable cksb-trivy-scanner.service >/dev/null 2>&1 || true
+systemctl restart cksb-trivy-scanner.service
+for _ in $(seq 1 60); do
+  curl -sf --max-time 2 http://127.0.0.1:18080/healthz >/dev/null && break
+  sleep 2
+done
+# The CKS B kubelet exercise changes this file; keep a secure baseline so a
+# lab switch always restores it.
+if [ -f /var/lib/kubelet/config.yaml ] && [ ! -f /opt/k8s-learning-lab/cksb/kubelet-worker-1-config.yaml ] && docker inspect labs-worker-1 >/dev/null 2>&1; then
+  docker exec labs-worker-1 cat /var/lib/kubelet/config.yaml > /opt/k8s-learning-lab/cksb/kubelet-worker-1-config.yaml
+  chmod 0600 /opt/k8s-learning-lab/cksb/kubelet-worker-1-config.yaml
+fi
+
 say "CKS install complete"
 for b in etcdctl trivy kube-bench runsc falco apparmor_parser; do printf '  %-14s %s\n' "$b" "$(command -v $b)"; done

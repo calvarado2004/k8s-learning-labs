@@ -2,7 +2,7 @@ apiVersion: learning.labs/v1
 kind: LabEnvironment
 metadata:
   name: cks
-  code: CKS
+  code: CKS A
   number: 2026
 spec:
   description: Kubernetes security specialist track

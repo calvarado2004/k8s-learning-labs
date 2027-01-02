@@ -62,7 +62,7 @@ def test_destroy_cluster_then_deploy_from_scratch_with_progress():
             page.wait_for_selector("#setupPanel:not([hidden])", timeout=30000)
         page.wait_for_selector("#setupDeployButton:visible", timeout=30000)
         assert page.locator("#setupTitle").inner_text() == "Deploy a lab from scratch"
-        assert page.locator("#setupLabSelect option").count() == 4
+        assert page.locator("#setupLabSelect option").count() == 6
         assert page.locator("#setupLabSelect").input_value() == active
         assert page.locator("#labs").is_hidden()
         assert get_json("/api/labs")["vmExists"] is False

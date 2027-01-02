@@ -207,3 +207,103 @@ Two live-run fixes during CKAD B authoring: the restart-count checks ignore
 Pods with a deletionTimestamp (a terminating old CrashLoop pod was counted),
 and the Ingress exercise specifies the nginx `rewrite-target: /` annotation
 (Prefix passes the original `/support` path to the support nginx).
+
+
+## CKA B — a second 17-exercise CKA set (2027-01-01)
+
+The original CKA set is now **CKA A** (same lab id `cka`). **CKA B** (`ckab`)
+is an independent set mapped to the public CKA domains: Storage 2 (node-local
+PV, delayed legacy claim), Troubleshooting 4 (ledger ConfigMap key, inventory
+Service, report-jobs request, docs-site ConfigMap), Workloads & Scheduling 3
+(anti-affinity, taint/toleration, PriorityClass), Cluster Architecture 5
+(RoleBinding inspection, CSR/kubeconfig, kubeadm join token, kubelet
+certificate rotation, Helm clock chart) and Services & Networking 3 (CoreDNS
+hosts, NodePort, namespaceSelector NetworkPolicy).
+
+New files: `tools/curriculum_ckab.py`, `data/ckab/scenarios.json`,
+`setup/seed_ckab.py`, `setup/ckab-seed.sh`, `setup/ckab-course/`,
+`app/ckab_validators.py`, `infra/labs/ckab.yaml`, 17 generated answer scripts
+and `docs/CKA-B-SOLUTIONS.md`. Registration follows the CKAD B pattern in
+`data/labs.json`, `app/server.py`, `lab.sh`, build/audit tools and tests.
+
+Live verification (macOS Lima, Kubernetes v1.37.4):
+
+- `./lab.sh switch ckab` seeded successfully; baseline `check all` **0/17**.
+- `RUN_ANSWER_KEYS=1 pytest -q tests/e2e/test_answer_keys_e2e.py -k ckab`
+  → **1 passed in 176.35s**: each reference answer flips its validator to 1.0
+  and the final check-all reports 17/17 with 17 points.
+- Live-run fixes: create `/srv/ckab-archive` on `labs-worker-1` for the
+  node-local PV; `kubectl auth can-i` output (`no`) no longer treated as an
+  error; CSR cleaned globally and answer made idempotent; kubeconfig CA
+  embedded with `--certificate-authority`+`--embed-certs`; ignore terminating
+  Pods in the taint check; CoreDNS answer restarts the CoreDNS Deployment and
+  waits for both replicas; NodePort probe tolerates kube-proxy programming
+  time; the anti-affinity exercise precedes the worker-2 taint.
+
+## CKS B — a second 17-exercise CKS set with live image-policy admission (2027-01-02)
+
+The original CKS set is now **CKS A** (same lab id `cks`). **CKS B** (`cksb`)
+is an independent set across the CKS domains: Cluster Setup 2 (default-deny
+egress + DNS/API allow; kubelet hardening), Cluster Hardening 3 (anonymous
+API auth, cluster-wide pod-deleter binding scoped to a namespace,
+`resourceNames` Secret access), System Hardening 2 (read-only Deployment with
+a writable log volume; localhost seccomp profile), Microservice Vulnerabilities
+5 (baseline Pod Security, encryption at rest, projected audience token,
+same-namespace ingress policy, hardcoded-password removal), Supply Chain
+Security 3 (digest pinning, VAP image allowlist, ImagePolicyWebhook) and
+Monitoring/Logging/Runtime 2 (Falco shell rule, live audit-log Secret lookup).
+
+The Supply Chain **ImagePolicyWebhook** exercise follows
+[the author's lab guide](https://calvarado04.com/image-policy-webhooks-on-kubernetes-image-scanner-admission-controller/)
+and runs the real [go-trivy-scanner](https://github.com/calvarado2004/go-trivy-scanner)
+image. A preloaded scanner service already listens on `127.0.0.1:18080`
+(`ImageReview` `POST /scan`, policy: reject >3 CRITICAL). The candidate only
+configures the Kubernetes side: `AdmissionConfiguration`, image-policy config,
+scanner kubeconfig, enabling `ImagePolicyWebhook` and mounting
+`/etc/kubernetes/admission-control` into kube-apiserver. The validator then
+creates a Pod with `nginx:1.14.2` and expects a forbidden response containing
+the scanner's `critical=31>3` reason; it also verifies the Deployment
+`legacy-web` ReplicaSet event carries the same rejection, and that
+`busybox:1.36` is still admitted. This was tested against the actual scanner
+image (`calvarado2004/trivy-scan-k8s@sha256:c26d2e23…`), not a mock.
+
+Golden image / scanner preload: `setup/cks-install.sh` now pulls that image,
+installs `qemu-user-static`+binfmt on arm64, warms Trivy's vulnerability DB and
+the three exercise images into `/opt/k8s-learning-lab/cksb/scanner-cache`, and
+installs the `cksb-trivy-scanner.service` Docker unit. The scanner image and
+cache are therefore part of the refreshed golden image (no pull or DB download
+is needed when a candidate starts the exercise). It uses
+`TRIVY_SKIP_DB_UPDATE=true` for deterministic offline scans. `/opt/k8s-learning-lab/cks/`
+also now keeps baseline copies of the kube-apiserver manifest and the
+`labs-worker-1` kubelet config.
+
+Live verification (macOS Lima arm64 with amd64 emulation, Kubernetes v1.37.4):
+
+- `./lab.sh switch cksb` seeded in **1m10.6s** (including scanner warm checks),
+  baseline `check all` **0/17** with partial weights only.
+- `RUN_ANSWER_KEYS=1 pytest -q tests/e2e/test_answer_keys_e2e.py -k cksb`
+  → **1 passed in 670.67s (11:10)**: all 17 reference answers flipped their
+  validators to `passed: true` / 1.0, and the final check-all reported
+  **17/17, 17 points**. The Q15 ImagePolicyWebhook checks passed against the
+  live scanner (`nginx:1.14.2` rejected with `critical=31>3`;
+  `busybox:1.36` admitted; denial visible in Events).
+- Cleanup was verified by switching from the fully solved CKS B state to CKS A:
+  the cluster came back healthy (3/3 Ready, etcd `readyz` OK, secrets readable,
+  no CKS B apiserver flags). The cleanup first rewrites all Secrets back to
+  plaintext using a temporary identity-first encryption config while the
+  candidate's aescbc provider is still available, then restores the baseline
+  kube-apiserver manifest and kubelet config. Without this, encrypted Secrets
+  would become undecryptable once the provider was removed.
+- Live-run fixes folded in: Q3 waits for `readyz` after the API server's
+  bootstrap hooks; Q9 no longer depends on the `strings` binary; Q14 retries
+  until the ValidatingAdmissionPolicy controller has synced; Q11 and Q1 retry
+  NetworkPolicy propagation before declaring a connection open; cleanup restores
+  both the API server and the worker kubelet.
+- Final static checks: `lab_iac validate all` → **6 labs OK**;
+  `tools/audit_originality.py` → `scenarios=102 unique_titles=102
+  answer_scripts=102`; hermetic pytest → **88 passed, 14 skipped**.
+
+The CKS B authoring pass also refreshed the golden image so future
+`./lab.sh recreate cksb` runs include the scanner image/cache and systemd unit.
+`docs/GOLDEN-IMAGES.md` documents the preload and how to refresh the Trivy DB
+by rebuilding the golden image.
